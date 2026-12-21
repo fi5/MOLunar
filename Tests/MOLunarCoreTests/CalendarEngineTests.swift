@@ -166,4 +166,13 @@ struct CalendarEngineTests {
             _ = try HolidayStore.parseAndValidate(data: badDate, expectedYear: 2029)
         }
     }
+
+    @Test("版本号语义比较")
+    func testAppVersionComparator() {
+        #expect(AppVersionComparator.isNewer(latest: "v1.0.1", than: "1.0.0") == true)
+        #expect(AppVersionComparator.isNewer(latest: "1.1", than: "1.0.9") == true)
+        #expect(AppVersionComparator.isNewer(latest: "v2.0.0", than: "1.9.9") == true)
+        #expect(AppVersionComparator.isNewer(latest: "v1.0.0", than: "1.0.0") == false)
+        #expect(AppVersionComparator.isNewer(latest: "1.0.0", than: "1.0.2") == false)
+    }
 }

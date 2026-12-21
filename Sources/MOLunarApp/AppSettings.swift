@@ -16,6 +16,7 @@ final class AppSettings: ObservableObject {
         static let showHolidayBadges = "showHolidayBadges"
         static let showSystemEvents = "showSystemEvents"
         static let autoUpdateHolidays = "autoUpdateHolidays"
+        static let autoCheckAppUpdates = "autoCheckAppUpdates"
     }
 
     @Published var menuBarStyle: MenuBarDisplayStyle {
@@ -56,6 +57,10 @@ final class AppSettings: ObservableObject {
         didSet { defaults.set(autoUpdateHolidays, forKey: Keys.autoUpdateHolidays) }
     }
 
+    @Published var autoCheckAppUpdates: Bool {
+        didSet { defaults.set(autoCheckAppUpdates, forKey: Keys.autoCheckAppUpdates) }
+    }
+
     @Published var launchAtLogin: Bool = false
 
     var onMenuBarAppearanceChange: (() -> Void)?
@@ -76,6 +81,7 @@ final class AppSettings: ObservableObject {
         self.showHolidayBadges = defaults.object(forKey: Keys.showHolidayBadges) as? Bool ?? true
         self.showSystemEvents = defaults.object(forKey: Keys.showSystemEvents) as? Bool ?? false
         self.autoUpdateHolidays = defaults.object(forKey: Keys.autoUpdateHolidays) as? Bool ?? true
+        self.autoCheckAppUpdates = defaults.object(forKey: Keys.autoCheckAppUpdates) as? Bool ?? true
 
         self.launchAtLogin = (SMAppService.mainApp.status == .enabled)
     }

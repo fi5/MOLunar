@@ -2,11 +2,14 @@ import Foundation
 
 public enum CalendarEngine {
     private static let chinaTimeZone = TimeZone(identifier: "Asia/Shanghai") ?? .current
-
-    public static func gregorianCalendar() -> Calendar {
+    private static let cachedGregorian: Calendar = {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = chinaTimeZone
         return cal
+    }()
+
+    public static func gregorianCalendar() -> Calendar {
+        cachedGregorian
     }
 
     /// 构建指定年月的完整 6 行 × 7 列（42 格）日历网格

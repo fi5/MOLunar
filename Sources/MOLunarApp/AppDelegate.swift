@@ -7,6 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private let settings = AppSettings()
     private let eventManager = EventKitManager()
     private let holidayUpdater = HolidayUpdater()
+    private let appUpdater = AppUpdater()
 
     private var statusItem: NSStatusItem!
     private var popover: NSPopover!
@@ -35,6 +36,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
         Task {
             await holidayUpdater.autoUpdateNextYearIfNeeded(enabled: settings.autoUpdateHolidays)
+            await appUpdater.autoCheckIfNeeded(enabled: settings.autoCheckAppUpdates)
         }
 
         NotificationCenter.default.addObserver(
@@ -104,6 +106,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             settings: settings,
             eventManager: eventManager,
             holidayUpdater: holidayUpdater,
+            appUpdater: appUpdater,
             onOpenSettings: { [weak self] in
                 self?.popover.performClose(nil)
                 self?.openSettingsWindow()
@@ -114,6 +117,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         )
         let hostingController = NSHostingController(rootView: contentView)
         popover.contentViewController = hostingController
+        // 预热视图层级，避免首次点击菜单栏时卡顿
+        hostingController.view.layoutSubtreeIfNeeded()
     }
 
     @objc private func handleStatusBarClick(_ sender: NSStatusBarButton) {
@@ -165,7 +170,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             return
         }
 
-        let hosting = NSHostingController(rootView: SettingsView(settings: settings, holidayUpdater: holidayUpdater))
+        let hosting = NSHostingController(
+            rootView: SettingsView(
+                settings: settings,
+                holidayUpdater: holidayUpdater,
+                appUpdater: appUpdater
+            )
+        )
         let window = NSWindow(contentViewController: hosting)
         window.title = "MOLunar 偏好设置"
         window.styleMask = [.titled, .closable]

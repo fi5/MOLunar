@@ -46,17 +46,28 @@ public enum LunarEngine {
     ]
 
     private static let chinaTimeZone = TimeZone(identifier: "Asia/Shanghai") ?? .current
-
-    private static func makeChineseCalendar() -> Calendar {
+    private static let calendarLock = NSLock()
+    private static let cachedChineseCalendar: Calendar = {
         var cal = Calendar(identifier: .chinese)
         cal.timeZone = chinaTimeZone
         return cal
-    }
-
-    private static func makeGregorianCalendar() -> Calendar {
+    }()
+    private static let cachedGregorianCalendar: Calendar = {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = chinaTimeZone
         return cal
+    }()
+
+    private static func makeChineseCalendar() -> Calendar {
+        calendarLock.lock()
+        defer { calendarLock.unlock() }
+        return cachedChineseCalendar
+    }
+
+    private static func makeGregorianCalendar() -> Calendar {
+        calendarLock.lock()
+        defer { calendarLock.unlock() }
+        return cachedGregorianCalendar
     }
 
     /// 获取指定公历日期的农历与干支信息

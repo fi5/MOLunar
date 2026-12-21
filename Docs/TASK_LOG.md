@@ -45,6 +45,12 @@
   - [HolidayUpdater.swift](../Sources/MOLunarApp/HolidayUpdater.swift)：主备三源（jsDelivr / Fastly jsDelivr / GitHub Raw）、本地缓存（`~/Library/Application Support/MOLunar/holidays/<year>.json`）；仅在**年底（11–12 月）**自动静默更新下一年，且已缓存年度不重复联网；其它年份仅提供手动更新。
   - [SettingsView.swift](../Sources/MOLunarApp/SettingsView.swift)：新增「节假日在线更新」区块（自动更新开关、已加载年份与上次更新时间、按指定年份更新及一键更新今年与明年）。
   - 复验结果：`swift test` 10/10 通过（含合法 JSON 覆盖及脏数据拒绝用例）；Release 打包零警告零错误。
+- **版本检查、设置 UI 修复、性能与交互优化**：
+  - [AppVersionComparator.swift](../Sources/MOLunarCore/AppVersionComparator.swift) & [AppUpdater.swift](../Sources/MOLunarApp/AppUpdater.swift)：新增 GitHub Releases 自动检查更新（24 小时静默检测一次，支持手动检查与一键打开下载页），[CalendarPopoverView.swift](../Sources/MOLunarApp/CalendarPopoverView.swift) 菜单按钮在有新版本时显示提示圆点。
+  - [AppSettings.swift](../Sources/MOLunarApp/AppSettings.swift) & [SettingsView.swift](../Sources/MOLunarApp/SettingsView.swift)：新增 `autoCheckAppUpdates` 开关与「软件更新」分组；将节假日手动更新的年份 `TextField` 替换为 `.labelsHidden()` 的下拉 `Picker`（`2020...(currentYear + 2)`），修复原表单标签错位问题并调整窗口尺寸。
+  - 性能优化：[SolarTermEngine.swift](../Sources/MOLunarCore/SolarTermEngine.swift) 增加 `NSLock` 保护的节气缓存（消除单月渲染上百次重复计算）；[LunarDate.swift](../Sources/MOLunarCore/LunarDate.swift) 与 [CalendarEngine.swift](../Sources/MOLunarCore/CalendarEngine.swift) 复用静态 `Calendar` 实例（移除多余 `nonisolated(unsafe)` 保持零警告）；[CalendarPopoverView.swift](../Sources/MOLunarApp/CalendarPopoverView.swift) 将 `monthGrid` 缓存在 `@State` 并移除翻月/选日时的 `withAnimation` 队列阻塞；[AppDelegate.swift](../Sources/MOLunarApp/AppDelegate.swift) 启动时预热 Popover 布局。
+  - 交互升级：[CalendarPopoverView.swift](../Sources/MOLunarApp/CalendarPopoverView.swift) 顶部年月标题改为可点击切换 3×4 年月快选面板（支持左右切换年份、点选月份、`Esc` 关闭）。
+  - 复验结果：`swift test` 11/11 通过（新增版本号语义比较用例）；Release 打包零警告零错误，已重新安装至 `/Applications/MOLunar.app` 并启动。
 
 ## 6. 遗留与后续可选事项
 - 如需开机自启，可在菜单栏图标右键 →「偏好设置」中打开「开机自动启动」。
