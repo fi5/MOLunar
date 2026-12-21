@@ -42,12 +42,20 @@ final class EventKitManager: ObservableObject {
 
         if status == .notDetermined {
             do {
-                let granted = try await store.requestFullAccessToEvents()
+                let granted = try await Self.requestFullAccess()
                 authorizationStatus = granted ? .fullAccess : .denied
+                if granted {
+                    store.reset()
+                }
             } catch {
                 authorizationStatus = EKEventStore.authorizationStatus(for: .event)
             }
         }
+    }
+
+    private nonisolated static func requestFullAccess() async throws -> Bool {
+        let requestStore = EKEventStore()
+        return try await requestStore.requestFullAccessToEvents()
     }
 
     func loadEvents(forMonth year: Int, month: Int) {
