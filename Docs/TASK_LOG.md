@@ -1,0 +1,46 @@
+# MOLunar 开发与验收记录
+
+## 1. 背景与目标
+- **环境**：macOS 15.7.9（Build `24G830`，`x86_64`），Xcode 26.3，Swift 6.2.4
+- **目标**：构建一款兼容 macOS 15.0+（`x86_64`）、零第三方重依赖、界面精致现代的菜单栏农历日历应用 **MOLunar**（替代新版不支持旧系统的 LunarBar）。
+
+## 2. 架构与文件清单
+- [Package.swift](../Package.swift)：Swift 6 Package（`MOLunarCore` 核心库 + `MOLunarApp` 可执行程序 + `MOLunarCoreTests` 测试）
+- **核心引擎 `Sources/MOLunarCore/`**：
+  - [LunarDate.swift](../Sources/MOLunarCore/LunarDate.swift)：基于系统 `.chinese` 日历与儒略日 (JDN) 的农历、闰月、干支年月日、生肖与除夕判断
+  - [SolarTermEngine.swift](../Sources/MOLunarCore/SolarTermEngine.swift)：离线 24 节气天文近似计算引擎
+  - [HolidayData.swift](../Sources/MOLunarCore/HolidayData.swift)：2025–2026 年中国法定节假日与调休安排 + 常见公历/传统节日
+  - [CalendarModels.swift](../Sources/MOLunarCore/CalendarModels.swift)：数据模型与主题/样式/周起始日枚举
+  - [CalendarEngine.swift](../Sources/MOLunarCore/CalendarEngine.swift)：42 格月视图网格构建、相对天数描述、翻月工具
+- **原生 UI `Sources/MOLunarApp/`**：
+  - [AppDelegate.swift](../Sources/MOLunarApp/AppDelegate.swift)：`NSStatusItem` + `NSPopover` + 右键菜单 + 独立偏好设置窗口 + 自动跨日刷新
+  - [CalendarPopoverView.swift](../Sources/MOLunarApp/CalendarPopoverView.swift)：毛玻璃主面板（年月干支头部、翻月/回今日、星期行、6×7 网格、详情卡片、键盘导航）
+  - [DayCellView.swift](../Sources/MOLunarApp/DayCellView.swift)：圆角日期格（等宽数字、悬停高亮、选中态描边、今日强调色徽章、`休/班` 微胶囊角标、日程小圆点）
+  - [DayDetailCard.swift](../Sources/MOLunarApp/DayDetailCard.swift)：选中日详情卡片（公历/农历/干支/节气/节日标签/系统日程列表）
+  - [SettingsView.swift](../Sources/MOLunarApp/SettingsView.swift)：原生分组设置窗口（菜单栏样式、每周起始日、5 款主题强调色、显示开关、开机自启）
+  - [EventKitManager.swift](../Sources/MOLunarApp/EventKitManager.swift)：按需授权的 EventKit 只读日程加载器
+  - [Theme.swift](../Sources/MOLunarApp/Theme.swift)、[VisualEffectView.swift](../Sources/MOLunarApp/VisualEffectView.swift)、[AppSettings.swift](../Sources/MOLunarApp/AppSettings.swift)、[main.swift](../Sources/MOLunarApp/main.swift)
+- **测试与打包**：
+  - [CalendarEngineTests.swift](../Tests/MOLunarCoreTests/CalendarEngineTests.swift)
+  - [build_app.sh](../scripts/build_app.sh)：编译 Release、生成 `.icns` 图标、写入 `Info.plist`、ad-hoc 签名并打包至 `build/MOLunar.app`
+
+## 3. 验证证据
+- `swift test`：8 项测试全部通过（耗时 0.011s），覆盖：2026 春节与除夕、2025 闰六月、2000-01-01 戊午日基准、2026 节气（立春/清明/冬至）、法定休/班角标、42 格月视图网格、相对日期文案。
+- `swift build -c release` + `./scripts/build_app.sh`：零错误、零警告，成功生成 `build/MOLunar.app`。
+- 运行验证：已启动 `build/MOLunar.app`，进程正常运行在菜单栏。
+
+## 4. 异常与修正
+- 初次编译出现 `main.swift` 顶层 `@MainActor` 语法错误及 `EventKitManager.swift` 中 `.authorized` 弃用警告，均已按 Swift 6 与 macOS 15 API 修正，复验零警告零错误。
+- 初次单测中“2天前”断言与实际文案“前天”不一致，已修正测试并补充“3天前”用例，复验全部通过。
+
+## 5. 迭代更新（2026-12-21）
+- **补全 2027 年法定节假日与调休数据**：在 [HolidayData.swift](../Sources/MOLunarCore/HolidayData.swift) 中加入国务院办公厅《关于2027年部分节假日安排的通知》全部放假与调休日期，并在 [CalendarEngineTests.swift](../Tests/MOLunarCoreTests/CalendarEngineTests.swift) 补充校验。
+- **微调文字对比度与醒目度**：在 [DayCellView.swift](../Sources/MOLunarApp/DayCellView.swift)、[CalendarPopoverView.swift](../Sources/MOLunarApp/CalendarPopoverView.swift)、[DayDetailCard.swift](../Sources/MOLunarApp/DayDetailCard.swift) 与 [Theme.swift](../Sources/MOLunarApp/Theme.swift) 中小幅提升字号、字重与前景不透明度，优化毛玻璃背景下的可读性。
+- **正式安装与旧应用清理**：
+  - 将 `build/MOLunar.app` 安装至 `/Applications/MOLunar.app` 并重新启动（PID `14875`）。
+  - 完整卸载并清理 `LunarBar`（`/Applications/LunarBar.app`、`~/Library/Containers/app.cyan.lunarbar`、`~/Library/Application Scripts/app.cyan.lunarbar`），复查已无残留。
+- **代码托管**：初始化 Git 仓库并补充 `.gitignore`、`README.md`，推送至 `https://github.com/fi5/MOLunar.git`。
+
+## 6. 遗留与后续可选事项
+- 法定节假日当前内置 **2025–2027** 年数据；如需扩展后续年度或增加在线 JSON 更新，可直接在 `HolidayData.swift` 中扩展。
+- 如需开机自启，可在菜单栏图标右键 →「偏好设置」中打开「开机自动启动」。
