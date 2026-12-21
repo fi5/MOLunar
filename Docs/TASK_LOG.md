@@ -56,6 +56,11 @@
   - [AppDelegate.swift](../Sources/MOLunarApp/AppDelegate.swift) & [CalendarPopoverView.swift](../Sources/MOLunarApp/CalendarPopoverView.swift)：在 `popoverDidClose`、`NSCalendarDayChanged` 与 `onAppear` 中自动重置至当前日期并收起选择器，避免失焦重开后保留旧日期导致误看。
 - **翻月动画优化（恢复重合周原生位移）**：
   - [CalendarPopoverView.swift](../Sources/MOLunarApp/CalendarPopoverView.swift)：对比测试整体滑入淡出、整页水平推挤弹簧与垂直弹性缩放后，保留 `SolarTermEngine`、`Calendar` 及 `cachedGrid` 全部缓存优化，恢复初版 `ForEach(cachedGrid.days)` 按真实日期 ID 匹配的原生位移（`.easeOut(duration: 0.20)`），切换相邻月份时重合周平滑升/降，且兼顾连点流畅度。
+- **新 Logo 与 DMG / GitHub Actions 自动发版**：
+  - 使用 Vertex AI（`gemini-nano-banana-2.1`）生成朱红日历 + `MO` 弯月 Logo，保存至 [assets/logo.png](../assets/logo.png)。
+  - [build_app.sh](../scripts/build_app.sh)：改为从 `assets/logo.png` 自动抠除外部白底并生成高清 `.icns`；支持 `APP_VERSION` 与 `BUILD_UNIVERSAL=1`（Universal `arm64 + x86_64`）。
+  - 新增 [build_dmg.sh](../scripts/build_dmg.sh)（`hdiutil` 打包带 `/Applications` 快捷方式的 `.dmg`）与 [.github/workflows/release.yml](../.github/workflows/release.yml)（推送 `v*` tag 自动跑单测、构建 Universal `.dmg` 并发布 GitHub Release）。
+  - 更新 [README.md](../README.md) 展示 Logo 与下载安装说明。
 
 ## 6. 遗留与后续可选事项
 - 如需开机自启，可在菜单栏图标右键 →「偏好设置」中打开「开机自动启动」。

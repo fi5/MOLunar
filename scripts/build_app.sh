@@ -3,17 +3,24 @@ set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 APP_NAME="MOLunar"
+APP_VERSION="${APP_VERSION:-1.0.0}"
 BUILD_DIR="$ROOT_DIR/build"
 APP_BUNDLE="$BUILD_DIR/$APP_NAME.app"
 CONTENTS_DIR="$APP_BUNDLE/Contents"
 MACOS_DIR="$CONTENTS_DIR/MacOS"
 RESOURCES_DIR="$CONTENTS_DIR/Resources"
 
-echo "==> Building release binary (SwiftPM)..."
+echo "==> Building release binary (SwiftPM, v$APP_VERSION)..."
 cd "$ROOT_DIR"
-swift build -c release
+if [[ "${BUILD_UNIVERSAL:-0}" == "1" ]]; then
+  echo "==> Building Universal Binary (arm64 + x86_64)..."
+  swift build -c release --arch arm64 --arch x86_64
+  BIN_PATH="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/$APP_NAME"
+else
+  swift build -c release
+  BIN_PATH="$(swift build -c release --show-bin-path)/$APP_NAME"
+fi
 
-BIN_PATH="$(swift build -c release --show-bin-path)/$APP_NAME"
 if [[ ! -f "$BIN_PATH" ]]; then
   echo "ERROR: Built binary not found at $BIN_PATH" >&2
   exit 1
@@ -25,15 +32,132 @@ mkdir -p "$MACOS_DIR" "$RESOURCES_DIR"
 cp "$BIN_PATH" "$MACOS_DIR/$APP_NAME"
 chmod +x "$MACOS_DIR/$APP_NAME"
 
-echo "==> Generating minimalist app icon (.icns)..."
+echo "==> Generating app icon (.icns) from assets/logo.png ..."
 ICONSET_DIR="$BUILD_DIR/$APP_NAME.iconset"
+LOGO_PATH="$ROOT_DIR/assets/logo.png"
+if [[ ! -f "$LOGO_PATH" ]]; then
+  echo "ERROR: Logo not found at $LOGO_PATH" >&2
+  exit 1
+fi
+
 rm -rf "$ICONSET_DIR"
 mkdir -p "$ICONSET_DIR"
 
-swift - "$ICONSET_DIR" <<'SWIFT'
+swift - "$LOGO_PATH" "$ICONSET_DIR" <<'SWIFT'
 import AppKit
 
-let outDir = CommandLine.arguments[1]
+let logoPath = CommandLine.arguments[1]
+let outDir = CommandLine.arguments[2]
+
+guard let srcData = try? Data(contentsOf: URL(fileURLWithPath: logoPath)),
+      let srcRep = NSBitmapImageRep(data: srcData),
+      let cgSrc = srcRep.cgImage else {
+    fputs("Failed to load logo image\n", stderr)
+    exit(1)
+}
+
+let w = cgSrc.width
+let h = cgSrc.height
+let bytesPerRow = w * 4
+var pixels = [UInt8](repeating: 0, count: h * bytesPerRow)
+
+let colorSpace = CGColorSpaceCreateDeviceRGB()
+guard let ctx = CGContext(
+    data: &pixels,
+    width: w,
+    height: h,
+    bitsPerComponent: 8,
+    bytesPerRow: bytesPerRow,
+    space: colorSpace,
+    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+) else {
+    fputs("Failed to create bitmap context\n", stderr)
+    exit(1)
+}
+ctx.draw(cgSrc, in: CGRect(x: 0, y: 0, width: w, height: h))
+
+// Flood-fill outer white/near-white studio backdrop & soft gray shadow to transparent
+func isBackground(idx: Int) -> Bool {
+    let r = Int(pixels[idx])
+    let g = Int(pixels[idx + 1])
+    let b = Int(pixels[idx + 2])
+    let mx = max(r, max(g, b))
+    let mn = min(r, min(g, b))
+    let chroma = mx - mn
+    // Neutral light backdrop / studio drop shadow around icon
+    return chroma <= 12 && mn >= 236
+}
+
+var visited = [Bool](repeating: false, count: w * h)
+var queue = [Int]()
+queue.reserveCapacity(w * 8)
+
+func pushIfBg(_ x: Int, _ y: Int) {
+    let p = y * w + x
+    if visited[p] { return }
+    let idx = p * 4
+    if isBackground(idx: idx) {
+        visited[p] = true
+        queue.append(p)
+    }
+}
+
+for x in 0..<w {
+    pushIfBg(x, 0)
+    pushIfBg(x, h - 1)
+}
+for y in 0..<h {
+    pushIfBg(0, y)
+    pushIfBg(w - 1, y)
+}
+
+var head = 0
+while head < queue.count {
+    let p = queue[head]
+    head += 1
+    let x = p % w
+    let y = p / w
+    if x > 0 { pushIfBg(x - 1, y) }
+    if x + 1 < w { pushIfBg(x + 1, y) }
+    if y > 0 { pushIfBg(x, y - 1) }
+    if y + 1 < h { pushIfBg(x, y + 1) }
+}
+
+// Clear visited background pixels
+for p in 0..<(w * h) where visited[p] {
+    let idx = p * 4
+    pixels[idx] = 0
+    pixels[idx + 1] = 0
+    pixels[idx + 2] = 0
+    pixels[idx + 3] = 0
+}
+
+// Light 1px edge feathering to remove white halo
+for y in 1..<(h - 1) {
+    for x in 1..<(w - 1) {
+        let p = y * w + x
+        if visited[p] { continue }
+        let touchesBg = visited[p - 1] || visited[p + 1] || visited[p - w] || visited[p + w]
+        if touchesBg {
+            let idx = p * 4
+            let mn = min(Int(pixels[idx]), min(Int(pixels[idx + 1]), Int(pixels[idx + 2])))
+            let mx = max(Int(pixels[idx]), max(Int(pixels[idx + 1]), Int(pixels[idx + 2])))
+            if (mx - mn) <= 18 && mn >= 200 {
+                let alpha = max(0.0, min(1.0, Double(240 - mn) / 40.0))
+                pixels[idx] = UInt8(Double(pixels[idx]) * alpha)
+                pixels[idx + 1] = UInt8(Double(pixels[idx + 1]) * alpha)
+                pixels[idx + 2] = UInt8(Double(pixels[idx + 2]) * alpha)
+                pixels[idx + 3] = UInt8(Double(pixels[idx + 3]) * alpha)
+            }
+        }
+    }
+}
+
+guard let cleaned = ctx.makeImage() else {
+    fputs("Failed to make cleaned CGImage\n", stderr)
+    exit(1)
+}
+
 let sizes: [(Int, String)] = [
     (16, "icon_16x16.png"),
     (32, "icon_16x16@2x.png"),
@@ -47,12 +171,11 @@ let sizes: [(Int, String)] = [
     (1024, "icon_512x512@2x.png")
 ]
 
-func drawIcon(size: Int) -> Data {
-    let s = CGFloat(size)
+for (sz, filename) in sizes {
     let rep = NSBitmapImageRep(
         bitmapDataPlanes: nil,
-        pixelsWide: size,
-        pixelsHigh: size,
+        pixelsWide: sz,
+        pixelsHigh: sz,
         bitsPerSample: 8,
         samplesPerPixel: 4,
         hasAlpha: true,
@@ -61,70 +184,18 @@ func drawIcon(size: Int) -> Data {
         bytesPerRow: 0,
         bitsPerPixel: 0
     )!
-
     NSGraphicsContext.saveGraphicsState()
-    NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
-
-    let pad = s * 0.08
-    let rect = NSRect(x: pad, y: pad, width: s - 2 * pad, height: s - 2 * pad)
-    let radius = s * 0.22
-    let bgPath = NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius)
-
-    // Soft off-white card gradient
-    let grad = NSGradient(colors: [
-        NSColor(calibratedRed: 0.99, green: 0.99, blue: 0.98, alpha: 1.0),
-        NSColor(calibratedRed: 0.92, green: 0.95, blue: 0.94, alpha: 1.0)
-    ])!
-    grad.draw(in: bgPath, angle: -90)
-
-    // Subtle jade top bar
-    NSGraphicsContext.saveGraphicsState()
-    bgPath.addClip()
-    let headerH = rect.height * 0.30
-    let headerRect = NSRect(x: rect.minX, y: rect.maxY - headerH, width: rect.width, height: headerH)
-    let headerGrad = NSGradient(colors: [
-        NSColor(calibratedRed: 0.14, green: 0.58, blue: 0.51, alpha: 1.0),
-        NSColor(calibratedRed: 0.11, green: 0.47, blue: 0.42, alpha: 1.0)
-    ])!
-    headerGrad.draw(in: headerRect, angle: -90)
+    let gctx = NSGraphicsContext(bitmapImageRep: rep)
+    gctx?.imageInterpolation = .high
+    NSGraphicsContext.current = gctx
+    if let drawCtx = gctx?.cgContext {
+        drawCtx.draw(cleaned, in: CGRect(x: 0, y: 0, width: sz, height: sz))
+    }
     NSGraphicsContext.restoreGraphicsState()
 
-    // Border highlight
-    NSColor(calibratedWhite: 0.0, alpha: 0.08).setStroke()
-    bgPath.lineWidth = max(1.0, s * 0.012)
-    bgPath.stroke()
-
-    // Crescent moon mark inside header
-    let moonSize = s * 0.13
-    let moonX = rect.midX - moonSize / 2
-    let moonY = rect.maxY - headerH * 0.5 - moonSize / 2
-    let moon = NSBezierPath(ovalIn: NSRect(x: moonX, y: moonY, width: moonSize, height: moonSize))
-    NSColor.white.withAlphaComponent(0.95).setFill()
-    moon.fill()
-    let cutout = NSBezierPath(ovalIn: NSRect(x: moonX + moonSize * 0.32, y: moonY + moonSize * 0.16, width: moonSize * 0.85, height: moonSize * 0.85))
-    NSColor(calibratedRed: 0.13, green: 0.52, blue: 0.46, alpha: 1.0).setFill()
-    cutout.fill()
-
-    // Minimalist date numeral in center
-    let fontSize = s * 0.40
-    let attrs: [NSAttributedString.Key: Any] = [
-        .font: NSFont.systemFont(ofSize: fontSize, weight: .semibold),
-        .foregroundColor: NSColor(calibratedRed: 0.12, green: 0.18, blue: 0.17, alpha: 1.0)
-    ]
-    let text = "15" as NSString
-    let textSize = text.size(withAttributes: attrs)
-    let textX = rect.midX - textSize.width / 2
-    let textY = rect.minY + (rect.height - headerH - textSize.height) / 2 - s * 0.01
-    text.draw(at: NSPoint(x: textX, y: textY), withAttributes: attrs)
-
-    NSGraphicsContext.restoreGraphicsState()
-    return rep.representation(using: .png, properties: [:])!
-}
-
-for (sz, filename) in sizes {
-    let data = drawIcon(size: sz)
+    guard let png = rep.representation(using: .png, properties: [:]) else { continue }
     let url = URL(fileURLWithPath: outDir).appendingPathComponent(filename)
-    try data.write(to: url)
+    try png.write(to: url)
 }
 SWIFT
 
@@ -154,7 +225,7 @@ cat > "$CONTENTS_DIR/Info.plist" <<EOF
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>1.0.0</string>
+    <string>$APP_VERSION</string>
     <key>CFBundleVersion</key>
     <string>1</string>
     <key>LSMinimumSystemVersion</key>

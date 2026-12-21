@@ -1,0 +1,46 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-release:
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Extract version from tag
+        id: version
+        run: echo "ver=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+
+      - name: Run unit tests
+        run: swift test
+
+      - name: Build Universal App & DMG
+        env:
+          APP_VERSION: ${{ steps.version.outputs.ver }}
+          BUILD_UNIVERSAL: "1"
+        run: |
+          chmod +x scripts/build_app.sh scripts/build_dmg.sh
+          ./scripts/build_app.sh
+          ./scripts/build_dmg.sh
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: build/MOLunar-v${{ steps.version.outputs.ver }}.dmg
+          generate_release_notes: true
+          body: |
+            ### 安装说明
+            1. 下载下方 `MOLunar-v${{ steps.version.outputs.ver }}.dmg` 并打开。
+            2. 将 **MOLunar** 拖入 **Applications（应用程序）** 文件夹。
+            3. 首次打开若 macOS 提示“无法验证开发者”（当前使用 ad-hoc 本地签名），请在「系统设置 → 隐私与安全性」点击 **仍要打开**，或在终端执行：
+               ```bash
+               xattr -cr /Applications/MOLunar.app
+               ```
