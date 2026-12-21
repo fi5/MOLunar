@@ -99,7 +99,7 @@ struct CalendarPopoverView: View {
                             .transition(monthGridTransition)
                     }
                     .clipped()
-                    .animation(.easeOut(duration: 0.14), value: monthTransitionID)
+                    .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.26), value: monthTransitionID)
                 }
 
                 DayDetailCard(
@@ -435,7 +435,7 @@ struct CalendarPopoverView: View {
 
     private var monthGridTransition: AnyTransition {
         guard slideDirection != 0 else { return .identity }
-        let offset = slideDirection * 18
+        let offset = slideDirection * 48
         return .asymmetric(
             insertion: .offset(x: offset).combined(with: .opacity),
             removal: .offset(x: -offset).combined(with: .opacity)
