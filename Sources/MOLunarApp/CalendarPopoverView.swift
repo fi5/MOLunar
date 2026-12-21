@@ -15,8 +15,11 @@ struct CalendarPopoverView: View {
     @State private var selectedDate: Date
     @State private var cachedGrid: MonthGrid
     @State private var showMonthYearPicker: Bool = false
+    @State private var isPickingYear: Bool = false
     @State private var pickerYear: Int
+    @State private var yearPageStart: Int
     @State private var isHeaderHovered: Bool = false
+    @State private var isPickerYearHovered: Bool = false
     @State private var keyMonitor: Any?
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 3), count: 7)
@@ -46,6 +49,7 @@ struct CalendarPopoverView: View {
         _displayYear = State(initialValue: y)
         _displayMonth = State(initialValue: m)
         _pickerYear = State(initialValue: y)
+        _yearPageStart = State(initialValue: max(1900, min(2089, (y / 10) * 10)))
         _selectedDate = State(initialValue: now)
         _cachedGrid = State(initialValue: CalendarEngine.buildMonthGrid(
             year: y,
@@ -109,9 +113,7 @@ struct CalendarPopoverView: View {
         }
         .frame(width: 344)
         .onAppear {
-            if settings.showSystemEvents {
-                eventManager.loadEvents(forMonth: displayYear, month: displayMonth)
-            }
+            goToToday()
             installKeyMonitor()
         }
         .onDisappear {
@@ -123,12 +125,17 @@ struct CalendarPopoverView: View {
         .onChange(of: holidayUpdater.dataVersion) { _, _ in
             rebuildGrid()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .molunarResetToToday)) { _ in
+            goToToday()
+        }
     }
 
     private var headerView: some View {
         HStack(alignment: .center, spacing: 8) {
             Button {
                 pickerYear = displayYear
+                yearPageStart = max(1900, min(2089, (displayYear / 10) * 10))
+                isPickingYear = false
                 showMonthYearPicker.toggle()
             } label: {
                 VStack(alignment: .leading, spacing: 1) {
@@ -162,9 +169,13 @@ struct CalendarPopoverView: View {
             Spacer()
 
             HStack(spacing: 4) {
-                navButton(symbol: "chevron.left", help: showMonthYearPicker ? "上一年" : "上个月") {
+                navButton(symbol: "chevron.left", help: showMonthYearPicker ? (isPickingYear ? "上一组年份" : "上一年") : "上个月") {
                     if showMonthYearPicker {
-                        pickerYear = max(1900, pickerYear - 1)
+                        if isPickingYear {
+                            yearPageStart = max(1900, yearPageStart - 12)
+                        } else {
+                            pickerYear = max(1900, pickerYear - 1)
+                        }
                     } else {
                         shiftMonth(by: -1)
                     }
@@ -183,9 +194,13 @@ struct CalendarPopoverView: View {
                 .buttonStyle(.plain)
                 .help("回到今天 (T)")
 
-                navButton(symbol: "chevron.right", help: showMonthYearPicker ? "下一年" : "下个月") {
+                navButton(symbol: "chevron.right", help: showMonthYearPicker ? (isPickingYear ? "下一组年份" : "下一年") : "下个月") {
                     if showMonthYearPicker {
-                        pickerYear = min(2100, pickerYear + 1)
+                        if isPickingYear {
+                            yearPageStart = min(2089, yearPageStart + 12)
+                        } else {
+                            pickerYear = min(2100, pickerYear + 1)
+                        }
                     } else {
                         shiftMonth(by: 1)
                     }
@@ -238,11 +253,16 @@ struct CalendarPopoverView: View {
         let nowComps = CalendarEngine.gregorianCalendar().dateComponents([.year, .month], from: Date())
         let todayYear = nowComps.year ?? 2026
         let todayMonth = nowComps.month ?? 12
+        let yearEnd = min(2100, yearPageStart + 11)
 
         return VStack(spacing: 12) {
             HStack {
                 Button {
-                    pickerYear = max(1900, pickerYear - 1)
+                    if isPickingYear {
+                        yearPageStart = max(1900, yearPageStart - 12)
+                    } else {
+                        pickerYear = max(1900, pickerYear - 1)
+                    }
                 } label: {
                     Image(systemName: "chevron.left")
                         .font(.system(size: 11, weight: .semibold))
@@ -257,14 +277,45 @@ struct CalendarPopoverView: View {
 
                 Spacer()
 
-                Text("\(String(format: "%d", pickerYear)) 年")
-                    .font(.system(size: 15, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
+                Button {
+                    if isPickingYear {
+                        isPickingYear = false
+                    } else {
+                        yearPageStart = max(1900, min(2089, (pickerYear / 10) * 10))
+                        isPickingYear = true
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(isPickingYear ? "\(String(format: "%d", yearPageStart)) – \(String(format: "%d", yearEnd))" : "\(String(format: "%d", pickerYear)) 年")
+                            .font(.system(size: 15, weight: .semibold, design: .rounded))
+                            .monospacedDigit()
+                            .foregroundStyle(.primary)
+
+                        Image(systemName: isPickingYear ? "chevron.up" : "chevron.down")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(Color.primary.opacity(0.62))
+                    }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 4)
+                    .background(
+                        RoundedRectangle(cornerRadius: 7, style: .continuous)
+                            .fill(isPickerYearHovered ? Color.primary.opacity(0.07) : Color.clear)
+                    )
+                }
+                .buttonStyle(.plain)
+                .onHover { hovering in
+                    isPickerYearHovered = hovering
+                }
+                .help(isPickingYear ? "返回月份选择" : "点击选择年份")
 
                 Spacer()
 
                 Button {
-                    pickerYear = min(2100, pickerYear + 1)
+                    if isPickingYear {
+                        yearPageStart = min(2089, yearPageStart + 12)
+                    } else {
+                        pickerYear = min(2100, pickerYear + 1)
+                    }
                 } label: {
                     Image(systemName: "chevron.right")
                         .font(.system(size: 11, weight: .semibold))
@@ -278,32 +329,63 @@ struct CalendarPopoverView: View {
                 .buttonStyle(.plain)
             }
 
-            LazyVGrid(columns: monthColumns, spacing: 8) {
-                ForEach(1...12, id: \.self) { month in
-                    let isSelectedMonth = (pickerYear == displayYear && month == displayMonth)
-                    let isTodayMonth = (pickerYear == todayYear && month == todayMonth)
+            if isPickingYear {
+                LazyVGrid(columns: monthColumns, spacing: 8) {
+                    ForEach(yearPageStart...yearEnd, id: \.self) { year in
+                        let isSelectedYear = (year == displayYear)
+                        let isTodayYear = (year == todayYear)
 
-                    Button {
-                        displayYear = pickerYear
-                        displayMonth = month
-                        showMonthYearPicker = false
-                        rebuildGrid()
-                    } label: {
-                        Text("\(month)月")
-                            .font(.system(size: 13.5, weight: isSelectedMonth || isTodayMonth ? .semibold : .medium, design: .rounded))
-                            .foregroundStyle(isSelectedMonth ? .white : (isTodayMonth ? accentColor : .primary))
-                            .frame(maxWidth: .infinity)
-                            .frame(height: 44)
-                            .background(
-                                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .fill(isSelectedMonth ? accentColor : Color.primary.opacity(isTodayMonth ? 0.08 : 0.045))
-                            )
-                            .overlay(
-                                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                    .strokeBorder(isTodayMonth && !isSelectedMonth ? accentColor.opacity(0.45) : Color.clear, lineWidth: 1)
-                            )
+                        Button {
+                            pickerYear = year
+                            isPickingYear = false
+                        } label: {
+                            Text(String(format: "%d", year))
+                                .font(.system(size: 13.5, weight: isSelectedYear || isTodayYear ? .semibold : .medium, design: .rounded))
+                                .monospacedDigit()
+                                .foregroundStyle(isSelectedYear ? .white : (isTodayYear ? accentColor : .primary))
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 44)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .fill(isSelectedYear ? accentColor : Color.primary.opacity(isTodayYear ? 0.08 : 0.045))
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .strokeBorder(isTodayYear && !isSelectedYear ? accentColor.opacity(0.45) : Color.clear, lineWidth: 1)
+                                )
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
+                }
+            } else {
+                LazyVGrid(columns: monthColumns, spacing: 8) {
+                    ForEach(1...12, id: \.self) { month in
+                        let isSelectedMonth = (pickerYear == displayYear && month == displayMonth)
+                        let isTodayMonth = (pickerYear == todayYear && month == todayMonth)
+
+                        Button {
+                            displayYear = pickerYear
+                            displayMonth = month
+                            showMonthYearPicker = false
+                            isPickingYear = false
+                            rebuildGrid()
+                        } label: {
+                            Text("\(month)月")
+                                .font(.system(size: 13.5, weight: isSelectedMonth || isTodayMonth ? .semibold : .medium, design: .rounded))
+                                .foregroundStyle(isSelectedMonth ? .white : (isTodayMonth ? accentColor : .primary))
+                                .frame(maxWidth: .infinity)
+                                .frame(height: 44)
+                                .background(
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .fill(isSelectedMonth ? accentColor : Color.primary.opacity(isTodayMonth ? 0.08 : 0.045))
+                                )
+                                .overlay(
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .strokeBorder(isTodayMonth && !isSelectedMonth ? accentColor.opacity(0.45) : Color.clear, lineWidth: 1)
+                                )
+                        }
+                        .buttonStyle(.plain)
+                    }
                 }
             }
         }
@@ -400,8 +482,10 @@ struct CalendarPopoverView: View {
         displayYear = comps.year ?? displayYear
         displayMonth = comps.month ?? displayMonth
         pickerYear = displayYear
+        yearPageStart = max(1900, min(2089, (displayYear / 10) * 10))
         selectedDate = now
         showMonthYearPicker = false
+        isPickingYear = false
         rebuildGrid()
     }
 
@@ -442,21 +526,33 @@ struct CalendarPopoverView: View {
     private func installKeyMonitor() {
         removeKeyMonitor()
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            if showMonthYearPicker && event.keyCode == 53 { // Esc closes picker first
-                showMonthYearPicker = false
+            if showMonthYearPicker && event.keyCode == 53 { // Esc steps back out of picker
+                if isPickingYear {
+                    isPickingYear = false
+                } else {
+                    showMonthYearPicker = false
+                }
                 return nil
             }
             switch event.keyCode {
             case 123: // Left arrow
                 if showMonthYearPicker {
-                    pickerYear = max(1900, pickerYear - 1)
+                    if isPickingYear {
+                        yearPageStart = max(1900, yearPageStart - 12)
+                    } else {
+                        pickerYear = max(1900, pickerYear - 1)
+                    }
                 } else {
                     moveSelectedDay(by: -1)
                 }
                 return nil
             case 124: // Right arrow
                 if showMonthYearPicker {
-                    pickerYear = min(2100, pickerYear + 1)
+                    if isPickingYear {
+                        yearPageStart = min(2089, yearPageStart + 12)
+                    } else {
+                        pickerYear = min(2100, pickerYear + 1)
+                    }
                 } else {
                     moveSelectedDay(by: 1)
                 }

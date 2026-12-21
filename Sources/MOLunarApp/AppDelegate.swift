@@ -2,6 +2,10 @@ import AppKit
 import MOLunarCore
 import SwiftUI
 
+extension Notification.Name {
+    static let molunarResetToToday = Notification.Name("MOLunarResetToToday")
+}
+
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private let settings = AppSettings()
@@ -187,8 +191,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         settingsWindow = window
     }
 
+    func popoverDidClose(_ notification: Notification) {
+        NotificationCenter.default.post(name: .molunarResetToToday, object: nil)
+    }
+
     @objc private func handleDayDidChange() {
         updateStatusButtonTitle()
+        NotificationCenter.default.post(name: .molunarResetToToday, object: nil)
     }
 
     private func scheduleDayRefresh() {

@@ -51,6 +51,9 @@
   - 性能优化：[SolarTermEngine.swift](../Sources/MOLunarCore/SolarTermEngine.swift) 增加 `NSLock` 保护的节气缓存（消除单月渲染上百次重复计算）；[LunarDate.swift](../Sources/MOLunarCore/LunarDate.swift) 与 [CalendarEngine.swift](../Sources/MOLunarCore/CalendarEngine.swift) 复用静态 `Calendar` 实例（移除多余 `nonisolated(unsafe)` 保持零警告）；[CalendarPopoverView.swift](../Sources/MOLunarApp/CalendarPopoverView.swift) 将 `monthGrid` 缓存在 `@State` 并移除翻月/选日时的 `withAnimation` 队列阻塞；[AppDelegate.swift](../Sources/MOLunarApp/AppDelegate.swift) 启动时预热 Popover 布局。
   - 交互升级：[CalendarPopoverView.swift](../Sources/MOLunarApp/CalendarPopoverView.swift) 顶部年月标题改为可点击切换 3×4 年月快选面板（支持左右切换年份、点选月份、`Esc` 关闭）。
   - 复验结果：`swift test` 11/11 通过（新增版本号语义比较用例）；Release 打包零警告零错误，已重新安装至 `/Applications/MOLunar.app` 并启动。
+- **年份点选与失焦重置回今日**：
+  - [CalendarPopoverView.swift](../Sources/MOLunarApp/CalendarPopoverView.swift)：在年月快选面板内新增二级 3×4 年份点选网格（点击「XXXX 年」展开 `1900...2100`，按 12 年翻页，`Esc`/方向键分级导航），跳转 198x 等历史年份只需数次点击；选中年份后自动回到该年 12 个月选择面板。
+  - [AppDelegate.swift](../Sources/MOLunarApp/AppDelegate.swift) & [CalendarPopoverView.swift](../Sources/MOLunarApp/CalendarPopoverView.swift)：在 `popoverDidClose`、`NSCalendarDayChanged` 与 `onAppear` 中自动重置至当前日期并收起选择器，避免失焦重开后保留旧日期导致误看。
 
 ## 6. 遗留与后续可选事项
 - 如需开机自启，可在菜单栏图标右键 →「偏好设置」中打开「开机自动启动」。
