@@ -20,8 +20,6 @@ struct CalendarPopoverView: View {
     @State private var yearPageStart: Int
     @State private var isHeaderHovered: Bool = false
     @State private var isPickerYearHovered: Bool = false
-    @State private var slideDirection: CGFloat = 0
-    @State private var monthTransitionID: Int = 0
     @State private var keyMonitor: Any?
 
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 3), count: 7)
@@ -93,13 +91,7 @@ struct CalendarPopoverView: View {
                     monthYearPickerView
                 } else {
                     weekdayRow
-                    ZStack {
-                        calendarGrid
-                            .id(monthTransitionID)
-                            .transition(monthGridTransition)
-                    }
-                    .clipped()
-                    .animation(.timingCurve(0.22, 1, 0.36, 1, duration: 0.26), value: monthTransitionID)
+                    calendarGrid
                 }
 
                 DayDetailCard(
@@ -433,15 +425,6 @@ struct CalendarPopoverView: View {
         }
     }
 
-    private var monthGridTransition: AnyTransition {
-        guard slideDirection != 0 else { return .identity }
-        let offset = slideDirection * 48
-        return .asymmetric(
-            insertion: .offset(x: offset).combined(with: .opacity),
-            removal: .offset(x: -offset).combined(with: .opacity)
-        )
-    }
-
     private var calendarGrid: some View {
         LazyVGrid(columns: columns, spacing: 3) {
             ForEach(cachedGrid.days) { day in
@@ -461,13 +444,11 @@ struct CalendarPopoverView: View {
                     onSelect: {
                         selectedDate = day.date
                         if !day.isCurrentMonth {
-                            let oldKey = displayYear * 12 + displayMonth
-                            let newKey = day.year * 12 + day.month
-                            slideDirection = newKey >= oldKey ? 1 : -1
-                            displayYear = day.year
-                            displayMonth = day.month
-                            rebuildGrid()
-                            monthTransitionID &+= 1
+                            withAnimation(.easeOut(duration: 0.20)) {
+                                displayYear = day.year
+                                displayMonth = day.month
+                                rebuildGrid()
+                            }
                         }
                     },
                     onDoubleClick: {
@@ -490,19 +471,18 @@ struct CalendarPopoverView: View {
     }
 
     private func shiftMonth(by delta: Int) {
-        slideDirection = delta >= 0 ? 1 : -1
         let next = CalendarEngine.shiftMonth(year: displayYear, month: displayMonth, delta: delta)
-        displayYear = next.year
-        displayMonth = next.month
-        rebuildGrid()
-        monthTransitionID &+= 1
+        withAnimation(.easeOut(duration: 0.20)) {
+            displayYear = next.year
+            displayMonth = next.month
+            rebuildGrid()
+        }
     }
 
     private func goToToday() {
         let cal = CalendarEngine.gregorianCalendar()
         let now = Date()
         let comps = cal.dateComponents([.year, .month], from: now)
-        slideDirection = 0
         displayYear = comps.year ?? displayYear
         displayMonth = comps.month ?? displayMonth
         pickerYear = displayYear
@@ -519,11 +499,11 @@ struct CalendarPopoverView: View {
         let comps = cal.dateComponents([.year, .month], from: nextDate)
         selectedDate = nextDate
         if let y = comps.year, let m = comps.month, (y != displayYear || m != displayMonth) {
-            slideDirection = delta >= 0 ? 1 : -1
-            displayYear = y
-            displayMonth = m
-            rebuildGrid()
-            monthTransitionID &+= 1
+            withAnimation(.easeOut(duration: 0.18)) {
+                displayYear = y
+                displayMonth = m
+                rebuildGrid()
+            }
         }
     }
 
