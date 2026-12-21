@@ -6,6 +6,7 @@ import SwiftUI
 final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private let settings = AppSettings()
     private let eventManager = EventKitManager()
+    private let holidayUpdater = HolidayUpdater()
 
     private var statusItem: NSStatusItem!
     private var popover: NSPopover!
@@ -31,6 +32,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         setupStatusItem()
         setupPopover()
         scheduleDayRefresh()
+
+        Task {
+            await holidayUpdater.autoUpdateNextYearIfNeeded(enabled: settings.autoUpdateHolidays)
+        }
 
         NotificationCenter.default.addObserver(
             self,
@@ -98,6 +103,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let contentView = CalendarPopoverView(
             settings: settings,
             eventManager: eventManager,
+            holidayUpdater: holidayUpdater,
             onOpenSettings: { [weak self] in
                 self?.popover.performClose(nil)
                 self?.openSettingsWindow()
@@ -159,7 +165,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             return
         }
 
-        let hosting = NSHostingController(rootView: SettingsView(settings: settings))
+        let hosting = NSHostingController(rootView: SettingsView(settings: settings, holidayUpdater: holidayUpdater))
         let window = NSWindow(contentViewController: hosting)
         window.title = "MOLunar 偏好设置"
         window.styleMask = [.titled, .closable]

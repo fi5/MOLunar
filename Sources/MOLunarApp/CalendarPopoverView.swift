@@ -5,6 +5,7 @@ import SwiftUI
 struct CalendarPopoverView: View {
     @ObservedObject var settings: AppSettings
     @ObservedObject var eventManager: EventKitManager
+    @ObservedObject var holidayUpdater: HolidayUpdater
     let onOpenSettings: () -> Void
     let onQuit: () -> Void
 
@@ -18,11 +19,13 @@ struct CalendarPopoverView: View {
     init(
         settings: AppSettings,
         eventManager: EventKitManager,
+        holidayUpdater: HolidayUpdater,
         onOpenSettings: @escaping () -> Void,
         onQuit: @escaping () -> Void
     ) {
         self.settings = settings
         self.eventManager = eventManager
+        self.holidayUpdater = holidayUpdater
         self.onOpenSettings = onOpenSettings
         self.onQuit = onQuit
 
@@ -39,7 +42,8 @@ struct CalendarPopoverView: View {
     }
 
     private var monthGrid: MonthGrid {
-        CalendarEngine.buildMonthGrid(
+        _ = holidayUpdater.dataVersion
+        return CalendarEngine.buildMonthGrid(
             year: displayYear,
             month: displayMonth,
             weekStart: settings.weekStart

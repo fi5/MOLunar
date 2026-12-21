@@ -8,13 +8,54 @@ public enum HolidayStatus: String, Sendable, Hashable {
 public struct HolidayRecord: Sendable, Hashable {
     public let name: String
     public let status: HolidayStatus
+
+    public init(name: String, status: HolidayStatus) {
+        self.name = name
+        self.status = status
+    }
+}
+
+/// 匹配 NateScarlet/holiday-cn JSON 格式的年度节假日数据
+public struct HolidayYearPayload: Codable, Sendable {
+    public struct DayEntry: Codable, Sendable {
+        public let name: String
+        public let date: String
+        public let isOffDay: Bool
+    }
+
+    public let year: Int
+    public let papers: [String]?
+    public let days: [DayEntry]
+}
+
+public enum HolidayParseError: Error, LocalizedError, Sendable {
+    case invalidJSON
+    case yearMismatch(expected: Int, actual: Int)
+    case invalidDayCount(Int)
+    case invalidDateEntry(String)
+
+    public var errorDescription: String? {
+        switch self {
+        case .invalidJSON:
+            return "节假日数据格式无效"
+        case let .yearMismatch(expected, actual):
+            return "年份不匹配（期望 \(expected)，实际 \(actual)）"
+        case let .invalidDayCount(count):
+            return "节假日条目数量异常（\(count)）"
+        case let .invalidDateEntry(value):
+            return "日期条目格式无效（\(value)）"
+        }
+    }
 }
 
 /// 中国法定节假日与调休数据 + 常见公历/传统节日
 public enum HolidayStore {
-    /// 键格式："YYYY-MM-DD"
-    /// 数据来源：国务院办公厅放假安排（2025、2026），后续可扩展新年度 JSON 或配置
-    public static let statutorySchedule: [String: HolidayRecord] = {
+    private static let lock = NSLock()
+    private nonisolated(unsafe) static var overriddenYears: [Int: [String: HolidayRecord]] = [:]
+
+    /// 内置兜底数据，键格式："YYYY-MM-DD"
+    /// 数据来源：国务院办公厅放假安排（2025–2027）
+    public static let builtInSchedule: [String: HolidayRecord] = {
         var map: [String: HolidayRecord] = [:]
         func addRest(_ name: String, _ dates: [String]) {
             for d in dates { map[d] = HolidayRecord(name: name, status: .rest) }
@@ -115,8 +156,95 @@ public enum HolidayStore {
         String(format: "%04d-%02d-%02d", year, month, day)
     }
 
+    /// 兼容旧名称：内置兜底日程表
+    public static var statutorySchedule: [String: HolidayRecord] { builtInSchedule }
+
+    /// 解析并严格校验在线 JSON 数据（防止脏数据覆盖）
+    public static func parseAndValidate(data: Data, expectedYear: Int) throws -> [String: HolidayRecord] {
+        let payload: HolidayYearPayload
+        do {
+            payload = try JSONDecoder().decode(HolidayYearPayload.self, from: data)
+        } catch {
+            throw HolidayParseError.invalidJSON
+        }
+
+        guard payload.year == expectedYear else {
+            throw HolidayParseError.yearMismatch(expected: expectedYear, actual: payload.year)
+        }
+
+        guard (10...60).contains(payload.days.count) else {
+            throw HolidayParseError.invalidDayCount(payload.days.count)
+        }
+
+        let yearPrefix = "\(expectedYear)-"
+        var parsed: [String: HolidayRecord] = [:]
+        for entry in payload.days {
+            let trimmedName = entry.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmedName.isEmpty,
+                  entry.date.count == 10,
+                  entry.date.hasPrefix(yearPrefix),
+                  isValidISODate(entry.date) else {
+                throw HolidayParseError.invalidDateEntry(entry.date)
+            }
+            let displayName = entry.isOffDay ? trimmedName : (trimmedName.hasSuffix("调休") ? trimmedName : "\(trimmedName)调休")
+            parsed[entry.date] = HolidayRecord(name: displayName, status: entry.isOffDay ? .rest : .work)
+        }
+        return parsed
+    }
+
+    /// 合并覆盖指定年份的节假日数据
+    public static func applyOverride(year: Int, records: [String: HolidayRecord]) {
+        lock.lock()
+        overriddenYears[year] = records
+        lock.unlock()
+    }
+
+    /// 清除指定年份或全部覆盖数据（主要用于测试隔离）
+    public static func clearOverrides(year: Int? = nil) {
+        lock.lock()
+        if let year {
+            overriddenYears.removeValue(forKey: year)
+        } else {
+            overriddenYears.removeAll()
+        }
+        lock.unlock()
+    }
+
+    /// 返回当前已加载（内置 ∪ 在线覆盖）的年份列表
+    public static func loadedYears() -> [Int] {
+        var years = Set(builtInSchedule.keys.compactMap { Int($0.prefix(4)) })
+        lock.lock()
+        years.formUnion(overriddenYears.keys)
+        lock.unlock()
+        return years.sorted()
+    }
+
     public static func statutoryHoliday(year: Int, month: Int, day: Int) -> HolidayRecord? {
-        statutorySchedule[dateKey(year: year, month: month, day: day)]
+        let key = dateKey(year: year, month: month, day: day)
+        lock.lock()
+        let overrideForYear = overriddenYears[year]
+        lock.unlock()
+        if let overrideForYear {
+            return overrideForYear[key]
+        }
+        return builtInSchedule[key]
+    }
+
+    private static func isValidISODate(_ value: String) -> Bool {
+        let parts = value.split(separator: "-")
+        guard parts.count == 3,
+              let y = Int(parts[0]),
+              let m = Int(parts[1]),
+              let d = Int(parts[2]),
+              (1...12).contains(m),
+              (1...31).contains(d) else {
+            return false
+        }
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "Asia/Shanghai") ?? .current
+        guard let date = cal.date(from: DateComponents(year: y, month: m, day: d)) else { return false }
+        let check = cal.dateComponents([.year, .month, .day], from: date)
+        return check.year == y && check.month == m && check.day == d
     }
 
     public static func gregorianFestival(month: Int, day: Int) -> String? {

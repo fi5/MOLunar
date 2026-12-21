@@ -97,4 +97,73 @@ struct CalendarEngineTests {
         #expect(CalendarEngine.relativeDayLabel(for: makeDate(2026, 12, 19), referenceToday: today) == "前天")
         #expect(CalendarEngine.relativeDayLabel(for: makeDate(2026, 12, 18), referenceToday: today) == "3天前")
     }
+
+    @Test("在线节假日 JSON 解析、校验与覆盖")
+    func testOnlineHolidayParsingAndOverride() throws {
+        defer { HolidayStore.clearOverrides(year: 2028) }
+
+        let validJSON = """
+        {
+          "year": 2028,
+          "days": [
+            {"name": "元旦", "date": "2028-01-01", "isOffDay": true},
+            {"name": "元旦", "date": "2028-01-02", "isOffDay": true},
+            {"name": "元旦", "date": "2028-01-03", "isOffDay": true},
+            {"name": "春节", "date": "2028-01-26", "isOffDay": true},
+            {"name": "春节", "date": "2028-01-27", "isOffDay": true},
+            {"name": "春节", "date": "2028-01-28", "isOffDay": true},
+            {"name": "春节", "date": "2028-01-29", "isOffDay": true},
+            {"name": "春节", "date": "2028-01-30", "isOffDay": true},
+            {"name": "春节", "date": "2028-01-23", "isOffDay": false},
+            {"name": "春节", "date": "2028-02-05", "isOffDay": false}
+          ]
+        }
+        """.data(using: .utf8)!
+
+        let parsed = try HolidayStore.parseAndValidate(data: validJSON, expectedYear: 2028)
+        #expect(parsed.count == 10)
+        HolidayStore.applyOverride(year: 2028, records: parsed)
+
+        #expect(HolidayStore.statutoryHoliday(year: 2028, month: 1, day: 1)?.status == .rest)
+        #expect(HolidayStore.statutoryHoliday(year: 2028, month: 1, day: 23)?.status == .work)
+        #expect(HolidayStore.loadedYears().contains(2028))
+
+        // 年份不匹配应报错拒绝
+        #expect(throws: HolidayParseError.self) {
+            _ = try HolidayStore.parseAndValidate(data: validJSON, expectedYear: 2029)
+        }
+    }
+
+    @Test("脏数据校验拒绝（条目过少与非法日期）")
+    func testInvalidHolidayJSONRejected() {
+        let tooFew = """
+        {"year": 2029, "days": [{"name": "元旦", "date": "2029-01-01", "isOffDay": true}]}
+        """.data(using: .utf8)!
+
+        #expect(throws: HolidayParseError.self) {
+            _ = try HolidayStore.parseAndValidate(data: tooFew, expectedYear: 2029)
+        }
+
+        let badDate = """
+        {
+          "year": 2029,
+          "days": [
+            {"name": "元旦", "date": "2029-02-30", "isOffDay": true},
+            {"name": "元旦", "date": "2029-01-02", "isOffDay": true},
+            {"name": "元旦", "date": "2029-01-03", "isOffDay": true},
+            {"name": "春节", "date": "2029-02-12", "isOffDay": true},
+            {"name": "春节", "date": "2029-02-13", "isOffDay": true},
+            {"name": "春节", "date": "2029-02-14", "isOffDay": true},
+            {"name": "春节", "date": "2029-02-15", "isOffDay": true},
+            {"name": "春节", "date": "2029-02-16", "isOffDay": true},
+            {"name": "春节", "date": "2029-02-17", "isOffDay": true},
+            {"name": "春节", "date": "2029-02-18", "isOffDay": false}
+          ]
+        }
+        """.data(using: .utf8)!
+
+        #expect(throws: HolidayParseError.self) {
+            _ = try HolidayStore.parseAndValidate(data: badDate, expectedYear: 2029)
+        }
+    }
 }

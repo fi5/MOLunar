@@ -40,7 +40,11 @@
   - 将 `build/MOLunar.app` 安装至 `/Applications/MOLunar.app` 并重新启动（PID `14875`）。
   - 完整卸载并清理 `LunarBar`（`/Applications/LunarBar.app`、`~/Library/Containers/app.cyan.lunarbar`、`~/Library/Application Scripts/app.cyan.lunarbar`），复查已无残留。
 - **代码托管**：初始化 Git 仓库并补充 `.gitignore`、`README.md`，推送至 `https://github.com/fi5/MOLunar.git`。
+- **在线节假日更新**：
+  - [HolidayData.swift](../Sources/MOLunarCore/HolidayData.swift)：支持 `NateScarlet/holiday-cn` JSON 解析、严格校验（年份匹配、条目数 `10...60`、ISO 日期合法性）与线程安全动态覆盖（内置 2025–2027 数据作为兜底）。
+  - [HolidayUpdater.swift](../Sources/MOLunarApp/HolidayUpdater.swift)：主备三源（jsDelivr / Fastly jsDelivr / GitHub Raw）、本地缓存（`~/Library/Application Support/MOLunar/holidays/<year>.json`）；仅在**年底（11–12 月）**自动静默更新下一年，且已缓存年度不重复联网；其它年份仅提供手动更新。
+  - [SettingsView.swift](../Sources/MOLunarApp/SettingsView.swift)：新增「节假日在线更新」区块（自动更新开关、已加载年份与上次更新时间、按指定年份更新及一键更新今年与明年）。
+  - 复验结果：`swift test` 10/10 通过（含合法 JSON 覆盖及脏数据拒绝用例）；Release 打包零警告零错误。
 
 ## 6. 遗留与后续可选事项
-- 法定节假日当前内置 **2025–2027** 年数据；如需扩展后续年度或增加在线 JSON 更新，可直接在 `HolidayData.swift` 中扩展。
 - 如需开机自启，可在菜单栏图标右键 →「偏好设置」中打开「开机自动启动」。
