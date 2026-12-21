@@ -54,6 +54,8 @@
 - **年份点选与失焦重置回今日**：
   - [CalendarPopoverView.swift](../Sources/MOLunarApp/CalendarPopoverView.swift)：在年月快选面板内新增二级 3×4 年份点选网格（点击「XXXX 年」展开 `1900...2100`，按 12 年翻页，`Esc`/方向键分级导航），跳转 198x 等历史年份只需数次点击；选中年份后自动回到该年 12 个月选择面板。
   - [AppDelegate.swift](../Sources/MOLunarApp/AppDelegate.swift) & [CalendarPopoverView.swift](../Sources/MOLunarApp/CalendarPopoverView.swift)：在 `popoverDidClose`、`NSCalendarDayChanged` 与 `onAppear` 中自动重置至当前日期并收起选择器，避免失焦重开后保留旧日期导致误看。
+- **轻量方向性翻月动画**：
+  - [CalendarPopoverView.swift](../Sources/MOLunarApp/CalendarPopoverView.swift)：仅对整张月视图网格容器挂载 `.id(monthTransitionID)` + `.clipped()` + `0.14s` `easeOut` 的小幅水平滑入淡出过渡（左切向右滑、右切向左滑，回到今日/重开保持无动画直显），避免逐格插值导致的连点卡顿。
 
 ## 6. 遗留与后续可选事项
 - 如需开机自启，可在菜单栏图标右键 →「偏好设置」中打开「开机自动启动」。
