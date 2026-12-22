@@ -1,6 +1,6 @@
 cask "molunar" do
-  version "1.0.0"
-  sha256 "8c0945fffe8802d14208b4cbca0b2d48e20d9df7580658cc002629faa5d54a5d"
+  version "1.0.1"
+  sha256 "0b1a904969037be31cc26315b09e3253456a76e24ef49e138bfd54f724a60aa3"
 
   url "https://github.com/fi5/MOLunar/releases/download/v#{version}/MOLunar-v#{version}.dmg"
   name "MOLunar"
