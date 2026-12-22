@@ -103,6 +103,130 @@ public enum MenuBarDisplayStyle: String, CaseIterable, Identifiable, Sendable {
     }
 }
 
+public enum MenuBarDateFormat: String, CaseIterable, Identifiable, Sendable {
+    case slash
+    case dash
+    case chinese
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .slash: return "12/21（斜杠）"
+        case .dash: return "12-21（短横线）"
+        case .chinese: return "12月21日（同系统）"
+        }
+    }
+}
+
+public enum MenuBarWeekdayFormat: String, CaseIterable, Identifiable, Sendable {
+    case withPrefix
+    case short
+
+    public var id: String { rawValue }
+
+    public var title: String {
+        switch self {
+        case .withPrefix: return "周一（带周）"
+        case .short: return "一（极简）"
+        }
+    }
+}
+
+public struct MenuBarDisplayOptions: Sendable, Equatable {
+    public var showIcon: Bool
+    public var showDate: Bool
+    public var dateFormat: MenuBarDateFormat
+    public var showWeekday: Bool
+    public var weekdayFormat: MenuBarWeekdayFormat
+    public var showLunar: Bool
+    public var showFestival: Bool
+    public var showHolidayBadge: Bool
+
+    public init(
+        showIcon: Bool = true,
+        showDate: Bool = true,
+        dateFormat: MenuBarDateFormat = .chinese,
+        showWeekday: Bool = true,
+        weekdayFormat: MenuBarWeekdayFormat = .withPrefix,
+        showLunar: Bool = false,
+        showFestival: Bool = false,
+        showHolidayBadge: Bool = false
+    ) {
+        self.showIcon = showIcon
+        self.showDate = showDate
+        self.dateFormat = dateFormat
+        self.showWeekday = showWeekday
+        self.weekdayFormat = weekdayFormat
+        self.showLunar = showLunar
+        self.showFestival = showFestival
+        self.showHolidayBadge = showHolidayBadge
+    }
+
+    /// 没有任何文字且关闭图标时，自动回退显示图标避免菜单栏入口消失
+    public var effectiveShowIcon: Bool {
+        showIcon || (!showDate && !showWeekday && !showLunar && !showFestival && !showHolidayBadge)
+    }
+
+    public static func formatTitle(for date: Date, options: MenuBarDisplayOptions) -> String {
+        let item = CalendarEngine.dayItem(for: date)
+        var parts: [String] = []
+
+        if options.showDate {
+            switch options.dateFormat {
+            case .slash:
+                parts.append("\(item.month)/\(item.day)")
+            case .dash:
+                parts.append("\(item.month)-\(item.day)")
+            case .chinese:
+                parts.append("\(item.month)月\(item.day)日")
+            }
+        }
+
+        if options.showWeekday {
+            let shortText: String = {
+                switch item.weekday {
+                case 1: return "日"
+                case 2: return "一"
+                case 3: return "二"
+                case 4: return "三"
+                case 5: return "四"
+                case 6: return "五"
+                case 7: return "六"
+                default: return ""
+                }
+            }()
+            if !shortText.isEmpty {
+                switch options.weekdayFormat {
+                case .withPrefix:
+                    parts.append("周\(shortText)")
+                case .short:
+                    parts.append(shortText)
+                }
+            }
+        }
+
+        if options.showLunar {
+            parts.append("\(item.lunar.monthName)\(item.lunar.dayName)")
+        }
+
+        if options.showFestival {
+            if let festival = item.lunarFestival ?? item.gregorianFestival ?? item.solarTerm {
+                parts.append(festival)
+            }
+        }
+
+        if options.showHolidayBadge, let holiday = item.holiday {
+            switch holiday.status {
+            case .rest: parts.append("休")
+            case .work: parts.append("班")
+            }
+        }
+
+        return parts.joined(separator: " ")
+    }
+}
+
 public enum AccentTheme: String, CaseIterable, Identifiable, Sendable {
     case jade
     case indigo

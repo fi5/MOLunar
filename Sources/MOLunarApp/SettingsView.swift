@@ -5,6 +5,7 @@ struct SettingsView: View {
     @ObservedObject var settings: AppSettings
     @ObservedObject var holidayUpdater: HolidayUpdater
     @ObservedObject var appUpdater: AppUpdater
+    var embedded: Bool = false
 
     private let selectableYears: [Int] = {
         let currentYear = CalendarEngine.gregorianCalendar().component(.year, from: Date())
@@ -17,13 +18,72 @@ struct SettingsView: View {
     }()
 
     var body: some View {
+        if embedded {
+            formContent
+                .formStyle(.grouped)
+                .scrollContentBackground(.hidden)
+                .scrollIndicators(.hidden)
+                .background(ScrollerHider())
+                .frame(height: 444)
+        } else {
+            formContent
+                .formStyle(.grouped)
+                .frame(width: 416, height: 610)
+        }
+    }
+
+    private var formContent: some View {
         Form {
             Section("菜单栏显示") {
-                Picker("显示样式", selection: $settings.menuBarStyle) {
-                    ForEach(MenuBarDisplayStyle.allCases) { style in
-                        Text(style.title).tag(style)
+                Toggle("显示日历图标", isOn: $settings.menuBarShowIcon)
+                Toggle("显示日期", isOn: $settings.menuBarShowDate)
+
+                if settings.menuBarShowDate {
+                    Picker("日期格式", selection: $settings.menuBarDateFormat) {
+                        ForEach(MenuBarDateFormat.allCases) { format in
+                            Text(format.title).tag(format)
+                        }
                     }
                 }
+
+                Toggle("显示星期", isOn: $settings.menuBarShowWeekday)
+
+                if settings.menuBarShowWeekday {
+                    Picker("星期格式", selection: $settings.menuBarWeekdayFormat) {
+                        ForEach(MenuBarWeekdayFormat.allCases) { format in
+                            Text(format.title).tag(format)
+                        }
+                    }
+                }
+
+                Toggle("显示农历", isOn: $settings.menuBarShowLunar)
+                Toggle("显示节日 / 节气（仅当日）", isOn: $settings.menuBarShowFestival)
+                Toggle("显示休 / 班标记（仅当日）", isOn: $settings.menuBarShowHolidayBadge)
+
+                let preview = MenuBarDisplayOptions.formatTitle(for: Date(), options: settings.menuBarDisplayOptions)
+                HStack(spacing: 6) {
+                    Text("预览")
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    HStack(spacing: 4) {
+                        if settings.menuBarDisplayOptions.effectiveShowIcon {
+                            Image(systemName: "calendar")
+                                .font(.system(size: 11.5))
+                        }
+                        if !preview.isEmpty {
+                            Text(preview)
+                                .font(.system(size: 12.5).monospacedDigit())
+                        }
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 3)
+                    .background(RoundedRectangle(cornerRadius: 5).fill(Color.primary.opacity(0.08)))
+                }
+
+                Text("提示：取消全部显示项时会自动保留图标。按住 ⌘ 键可将本项拖到系统时间紧左侧，重启后自动记住位置。")
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
 
                 Toggle("开机自动启动", isOn: Binding(
                     get: { settings.launchAtLogin },
@@ -71,25 +131,27 @@ struct SettingsView: View {
                         .foregroundStyle(.tertiary)
                 }
 
-                HStack(spacing: 8) {
+                HStack(spacing: 6) {
                     Picker("年份", selection: $selectedManualYear) {
                         ForEach(selectableYears, id: \.self) { year in
-                            Text("\(String(format: "%d", year)) 年").tag(year)
+                            Text("\(String(format: "%d", year))年").tag(year)
                         }
                     }
                     .labelsHidden()
-                    .frame(width: 92)
+                    .frame(width: embedded ? 76 : 92)
 
                     Button("更新该年") {
                         Task { await holidayUpdater.manualUpdate(years: [selectedManualYear]) }
                     }
+                    .controlSize(embedded ? .small : .regular)
                     .disabled(holidayUpdater.isUpdating)
 
-                    Spacer(minLength: 8)
+                    Spacer(minLength: 4)
 
                     Button("更新今明两年") {
                         Task { await holidayUpdater.manualUpdate() }
                     }
+                    .controlSize(embedded ? .small : .regular)
                     .disabled(holidayUpdater.isUpdating)
                 }
 
@@ -156,7 +218,49 @@ struct SettingsView: View {
                 .foregroundStyle(.secondary)
             }
         }
-        .formStyle(.grouped)
-        .frame(width: 416, height: 610)
+    }
+}
+
+private struct ScrollerHider: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        DispatchQueue.main.async {
+            hideScrollers(startingFrom: view)
+        }
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        DispatchQueue.main.async {
+            hideScrollers(startingFrom: nsView)
+        }
+    }
+
+    private func hideScrollers(startingFrom view: NSView) {
+        var root: NSView? = view
+        while let parent = root?.superview {
+            if let scrollView = parent as? NSScrollView {
+                scrollView.hasVerticalScroller = false
+                scrollView.hasHorizontalScroller = false
+                return
+            }
+            root = parent
+        }
+        guard let searchRoot = view.window?.contentView ?? root else { return }
+        for scrollView in findScrollViews(in: searchRoot) {
+            scrollView.hasVerticalScroller = false
+            scrollView.hasHorizontalScroller = false
+        }
+    }
+
+    private func findScrollViews(in view: NSView) -> [NSScrollView] {
+        var result: [NSScrollView] = []
+        if let scrollView = view as? NSScrollView {
+            result.append(scrollView)
+        }
+        for subview in view.subviews {
+            result.append(contentsOf: findScrollViews(in: subview))
+        }
+        return result
     }
 }

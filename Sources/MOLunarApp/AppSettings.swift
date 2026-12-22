@@ -9,6 +9,14 @@ final class AppSettings: ObservableObject {
 
     private enum Keys {
         static let menuBarStyle = "menuBarStyle"
+        static let menuBarShowIcon = "menuBarShowIcon"
+        static let menuBarShowDate = "menuBarShowDate"
+        static let menuBarDateFormat = "menuBarDateFormat"
+        static let menuBarShowWeekday = "menuBarShowWeekday"
+        static let menuBarWeekdayFormat = "menuBarWeekdayFormat"
+        static let menuBarShowLunar = "menuBarShowLunar"
+        static let menuBarShowFestival = "menuBarShowFestival"
+        static let menuBarShowHolidayBadge = "menuBarShowHolidayBadge"
         static let weekStart = "weekStart"
         static let accentTheme = "accentTheme"
         static let showLunar = "showLunar"
@@ -19,11 +27,73 @@ final class AppSettings: ObservableObject {
         static let autoCheckAppUpdates = "autoCheckAppUpdates"
     }
 
-    @Published var menuBarStyle: MenuBarDisplayStyle {
+    @Published var menuBarShowIcon: Bool {
         didSet {
-            defaults.set(menuBarStyle.rawValue, forKey: Keys.menuBarStyle)
+            defaults.set(menuBarShowIcon, forKey: Keys.menuBarShowIcon)
             onMenuBarAppearanceChange?()
         }
+    }
+
+    @Published var menuBarShowDate: Bool {
+        didSet {
+            defaults.set(menuBarShowDate, forKey: Keys.menuBarShowDate)
+            onMenuBarAppearanceChange?()
+        }
+    }
+
+    @Published var menuBarDateFormat: MenuBarDateFormat {
+        didSet {
+            defaults.set(menuBarDateFormat.rawValue, forKey: Keys.menuBarDateFormat)
+            onMenuBarAppearanceChange?()
+        }
+    }
+
+    @Published var menuBarShowWeekday: Bool {
+        didSet {
+            defaults.set(menuBarShowWeekday, forKey: Keys.menuBarShowWeekday)
+            onMenuBarAppearanceChange?()
+        }
+    }
+
+    @Published var menuBarWeekdayFormat: MenuBarWeekdayFormat {
+        didSet {
+            defaults.set(menuBarWeekdayFormat.rawValue, forKey: Keys.menuBarWeekdayFormat)
+            onMenuBarAppearanceChange?()
+        }
+    }
+
+    @Published var menuBarShowLunar: Bool {
+        didSet {
+            defaults.set(menuBarShowLunar, forKey: Keys.menuBarShowLunar)
+            onMenuBarAppearanceChange?()
+        }
+    }
+
+    @Published var menuBarShowFestival: Bool {
+        didSet {
+            defaults.set(menuBarShowFestival, forKey: Keys.menuBarShowFestival)
+            onMenuBarAppearanceChange?()
+        }
+    }
+
+    @Published var menuBarShowHolidayBadge: Bool {
+        didSet {
+            defaults.set(menuBarShowHolidayBadge, forKey: Keys.menuBarShowHolidayBadge)
+            onMenuBarAppearanceChange?()
+        }
+    }
+
+    var menuBarDisplayOptions: MenuBarDisplayOptions {
+        MenuBarDisplayOptions(
+            showIcon: menuBarShowIcon,
+            showDate: menuBarShowDate,
+            dateFormat: menuBarDateFormat,
+            showWeekday: menuBarShowWeekday,
+            weekdayFormat: menuBarWeekdayFormat,
+            showLunar: menuBarShowLunar,
+            showFestival: menuBarShowFestival,
+            showHolidayBadge: menuBarShowHolidayBadge
+        )
     }
 
     @Published var weekStart: WeekStartDay {
@@ -67,8 +137,48 @@ final class AppSettings: ObservableObject {
     var onEventsSettingChange: ((Bool) -> Void)?
 
     init() {
-        let styleRaw = defaults.string(forKey: Keys.menuBarStyle) ?? MenuBarDisplayStyle.iconAndDate.rawValue
-        self.menuBarStyle = MenuBarDisplayStyle(rawValue: styleRaw) ?? .iconAndDate
+        let hasNewMenuBarKeys = defaults.object(forKey: Keys.menuBarShowIcon) != nil
+        let legacyStyle = MenuBarDisplayStyle(rawValue: defaults.string(forKey: Keys.menuBarStyle) ?? "") ?? .iconAndDate
+
+        let defaultShowIcon: Bool
+        let defaultShowDate: Bool
+        let defaultShowWeekday: Bool
+        let defaultShowLunar: Bool
+        if hasNewMenuBarKeys {
+            defaultShowIcon = true
+            defaultShowDate = true
+            defaultShowWeekday = true
+            defaultShowLunar = false
+        } else {
+            switch legacyStyle {
+            case .iconOnly:
+                defaultShowIcon = true
+                defaultShowDate = false
+                defaultShowWeekday = false
+                defaultShowLunar = false
+            case .iconAndDate:
+                defaultShowIcon = true
+                defaultShowDate = true
+                defaultShowWeekday = true
+                defaultShowLunar = false
+            case .iconDateAndLunar:
+                defaultShowIcon = true
+                defaultShowDate = true
+                defaultShowWeekday = false
+                defaultShowLunar = true
+            }
+        }
+
+        self.menuBarShowIcon = defaults.object(forKey: Keys.menuBarShowIcon) as? Bool ?? defaultShowIcon
+        self.menuBarShowDate = defaults.object(forKey: Keys.menuBarShowDate) as? Bool ?? defaultShowDate
+        let dateFormatRaw = defaults.string(forKey: Keys.menuBarDateFormat) ?? MenuBarDateFormat.chinese.rawValue
+        self.menuBarDateFormat = MenuBarDateFormat(rawValue: dateFormatRaw) ?? .chinese
+        self.menuBarShowWeekday = defaults.object(forKey: Keys.menuBarShowWeekday) as? Bool ?? defaultShowWeekday
+        let weekdayFormatRaw = defaults.string(forKey: Keys.menuBarWeekdayFormat) ?? MenuBarWeekdayFormat.withPrefix.rawValue
+        self.menuBarWeekdayFormat = MenuBarWeekdayFormat(rawValue: weekdayFormatRaw) ?? .withPrefix
+        self.menuBarShowLunar = defaults.object(forKey: Keys.menuBarShowLunar) as? Bool ?? defaultShowLunar
+        self.menuBarShowFestival = defaults.object(forKey: Keys.menuBarShowFestival) as? Bool ?? false
+        self.menuBarShowHolidayBadge = defaults.object(forKey: Keys.menuBarShowHolidayBadge) as? Bool ?? false
 
         let weekRaw = defaults.object(forKey: Keys.weekStart) as? Int ?? WeekStartDay.monday.rawValue
         self.weekStart = WeekStartDay(rawValue: weekRaw) ?? .monday

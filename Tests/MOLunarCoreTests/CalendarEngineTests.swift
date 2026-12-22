@@ -175,4 +175,59 @@ struct CalendarEngineTests {
         #expect(AppVersionComparator.isNewer(latest: "v1.0.0", than: "1.0.0") == false)
         #expect(AppVersionComparator.isNewer(latest: "1.0.0", than: "1.0.2") == false)
     }
+
+    @Test("菜单栏显示项自由组合格式化")
+    func testMenuBarDisplayOptionsFormatting() {
+        // 2026-10-01 周四 国庆节 休
+        let nationalDay = makeDate(2026, 10, 1)
+        let fullChinese = MenuBarDisplayOptions(
+            showIcon: false,
+            showDate: true,
+            dateFormat: .chinese,
+            showWeekday: true,
+            showLunar: true,
+            showFestival: true,
+            showHolidayBadge: true
+        )
+        let title = MenuBarDisplayOptions.formatTitle(for: nationalDay, options: fullChinese)
+        #expect(title.contains("10月1日"))
+        #expect(title.contains("周四"))
+        #expect(title.contains("国庆节"))
+        #expect(title.contains("休"))
+
+        let compactSlash = MenuBarDisplayOptions(
+            showIcon: false,
+            showDate: true,
+            dateFormat: .slash,
+            showWeekday: true,
+            showLunar: false,
+            showFestival: false,
+            showHolidayBadge: false
+        )
+        #expect(MenuBarDisplayOptions.formatTitle(for: nationalDay, options: compactSlash) == "10/1 周四")
+
+        let dashShort = MenuBarDisplayOptions(
+            showIcon: false,
+            showDate: true,
+            dateFormat: .dash,
+            showWeekday: true,
+            weekdayFormat: .short,
+            showLunar: false,
+            showFestival: false,
+            showHolidayBadge: false
+        )
+        #expect(MenuBarDisplayOptions.formatTitle(for: nationalDay, options: dashShort) == "10-1 四")
+
+        // 全不勾选时自动回退显示图标
+        let empty = MenuBarDisplayOptions(
+            showIcon: false,
+            showDate: false,
+            showWeekday: false,
+            showLunar: false,
+            showFestival: false,
+            showHolidayBadge: false
+        )
+        #expect(MenuBarDisplayOptions.formatTitle(for: nationalDay, options: empty).isEmpty)
+        #expect(empty.effectiveShowIcon == true)
+    }
 }

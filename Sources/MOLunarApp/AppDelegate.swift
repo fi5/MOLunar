@@ -4,19 +4,31 @@ import SwiftUI
 
 extension Notification.Name {
     static let molunarResetToToday = Notification.Name("MOLunarResetToToday")
+    static let molunarOpenSettings = Notification.Name("MOLunarOpenSettings")
+    static let molunarShowCalendar = Notification.Name("MOLunarShowCalendar")
+}
+
+private final class FloatingPanel: NSPanel {
+    override var canBecomeKey: Bool { true }
+    override var canBecomeMain: Bool { false }
 }
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let settings = AppSettings()
     private let eventManager = EventKitManager()
     private let holidayUpdater = HolidayUpdater()
     private let appUpdater = AppUpdater()
 
     private var statusItem: NSStatusItem!
-    private var popover: NSPopover!
-    private var settingsWindow: NSWindow?
+    private var panel: FloatingPanel!
+    private var hostingController: NSHostingController<CalendarPopoverView>!
+    private var globalClickMonitor: Any?
     private var dayChangeTimer: Timer?
+    private var isPanelShown = false
+
+    private let panelRightMargin: CGFloat = 10
+    private let panelTopGap: CGFloat = 6
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         settings.onMenuBarAppearanceChange = { [weak self] in
@@ -35,7 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         }
 
         setupStatusItem()
-        setupPopover()
+        setupPanel()
         scheduleDayRefresh()
 
         Task {
@@ -53,6 +65,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
     private func setupStatusItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        statusItem.autosaveName = "MOLunarStatusItem"
         guard let button = statusItem.button else { return }
         button.target = self
         button.action = #selector(handleStatusBarClick(_:))
@@ -64,92 +77,166 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         guard let button = statusItem.button else { return }
 
         let now = Date()
-        let cal = CalendarEngine.gregorianCalendar()
-        let comps = cal.dateComponents([.month, .day, .weekday], from: now)
-        let m = comps.month ?? 1
-        let d = comps.day ?? 1
-        let weekdayShort: String = {
-            switch comps.weekday {
-            case 1: return "周日"
-            case 2: return "周一"
-            case 3: return "周二"
-            case 4: return "周三"
-            case 5: return "周四"
-            case 6: return "周五"
-            case 7: return "周六"
-            default: return ""
-            }
-        }()
+        let options = settings.menuBarDisplayOptions
+        let titleText = MenuBarDisplayOptions.formatTitle(for: now, options: options)
+        let shouldShowIcon = options.effectiveShowIcon
 
-        let icon = NSImage(systemSymbolName: "calendar", accessibilityDescription: "MOLunar")
-        icon?.isTemplate = true
-        button.image = icon
-        button.imagePosition = .imageLeading
-
-        switch settings.menuBarStyle {
-        case .iconOnly:
-            button.title = ""
-            button.imagePosition = .imageOnly
-        case .iconAndDate:
-            button.title = " \(m)/\(d) \(weekdayShort)"
-            button.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
-        case .iconDateAndLunar:
-            let lunar = LunarEngine.lunarInfo(for: now)
-            button.title = " \(m)/\(d) \(lunar.monthName)\(lunar.dayName)"
-            button.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
+        if shouldShowIcon {
+            let icon = NSImage(systemSymbolName: "calendar", accessibilityDescription: "MOLunar")
+            icon?.isTemplate = true
+            button.image = icon
+            button.imagePosition = titleText.isEmpty ? .imageOnly : .imageLeading
+            button.title = titleText.isEmpty ? "" : " \(titleText)"
+        } else {
+            button.image = nil
+            button.imagePosition = .noImage
+            button.title = titleText
         }
+        button.font = .menuBarFont(ofSize: 0)
     }
 
-    private func setupPopover() {
-        popover = NSPopover()
-        popover.behavior = .transient
-        popover.animates = true
-        popover.delegate = self
-
+    private func setupPanel() {
         let contentView = CalendarPopoverView(
             settings: settings,
             eventManager: eventManager,
             holidayUpdater: holidayUpdater,
             appUpdater: appUpdater,
-            onOpenSettings: { [weak self] in
-                self?.popover.performClose(nil)
-                self?.openSettingsWindow()
+            onDismiss: { [weak self] in
+                self?.hidePanel()
             },
             onQuit: {
                 NSApplication.shared.terminate(nil)
             }
         )
-        let hostingController = NSHostingController(rootView: contentView)
-        popover.contentViewController = hostingController
-        // 预热视图层级，避免首次点击菜单栏时卡顿
+
+        hostingController = NSHostingController(rootView: contentView)
+        hostingController.view.wantsLayer = true
+        hostingController.view.layer?.cornerRadius = 14
+        hostingController.view.layer?.masksToBounds = true
         hostingController.view.layoutSubtreeIfNeeded()
+
+        let panel = FloatingPanel(
+            contentRect: .zero,
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        panel.contentViewController = hostingController
+        panel.isFloatingPanel = true
+        panel.level = .statusBar
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .transient]
+        panel.backgroundColor = .clear
+        panel.isOpaque = false
+        panel.hasShadow = true
+        panel.hidesOnDeactivate = false
+        panel.delegate = self
+
+        self.panel = panel
     }
 
     @objc private func handleStatusBarClick(_ sender: NSStatusBarButton) {
         guard let event = NSApp.currentEvent else {
-            togglePopover()
+            togglePanel()
             return
         }
 
         if event.type == .rightMouseUp {
             showContextMenu()
         } else {
-            togglePopover()
+            togglePanel()
         }
     }
 
-    private func togglePopover() {
-        guard let button = statusItem.button else { return }
-        if popover.isShown {
-            popover.performClose(nil)
+    private func togglePanel() {
+        if isPanelShown {
+            hidePanel()
         } else {
-            updateStatusButtonTitle()
-            popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-            popover.contentViewController?.view.window?.makeKey()
+            showPanel(openSettings: false)
+        }
+    }
+
+    private func showPanel(openSettings: Bool) {
+        guard let button = statusItem.button, let buttonWindow = button.window else { return }
+        updateStatusButtonTitle()
+
+        if openSettings {
+            NotificationCenter.default.post(name: .molunarOpenSettings, object: nil)
+        } else {
+            NotificationCenter.default.post(name: .molunarShowCalendar, object: nil)
+        }
+
+        // 让 SwiftUI 完成布局以拿到准确高度
+        hostingController.view.layoutSubtreeIfNeeded()
+        let fittingSize = hostingController.view.fittingSize
+        let panelWidth = max(344, fittingSize.width)
+        let panelHeight = max(200, fittingSize.height)
+
+        let buttonRectInWindow = button.convert(button.bounds, to: nil)
+        let buttonRectOnScreen = buttonWindow.convertToScreen(buttonRectInWindow)
+        let screenFrame = (buttonWindow.screen ?? NSScreen.main)?.visibleFrame ?? NSScreen.main?.frame ?? .zero
+
+        // 尽量以状态栏按钮居中对齐，同时右侧保留自然缝隙，避免贴边显得被遮挡
+        var originX = buttonRectOnScreen.midX - panelWidth / 2
+        let maxX = screenFrame.maxX - panelWidth - panelRightMargin
+        let minX = screenFrame.minX + panelRightMargin
+        originX = min(max(originX, minX), maxX)
+
+        let originY = buttonRectOnScreen.minY - panelHeight - panelTopGap
+
+        panel.setFrame(NSRect(x: originX, y: originY, width: panelWidth, height: panelHeight), display: true)
+        panel.alphaValue = 0
+        panel.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+
+        NSAnimationContext.runAnimationGroup { ctx in
+            ctx.duration = 0.14
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            panel.animator().alphaValue = 1
+        }
+
+        isPanelShown = true
+        installGlobalClickMonitor()
+    }
+
+    private func hidePanel() {
+        guard isPanelShown else { return }
+        isPanelShown = false
+        removeGlobalClickMonitor()
+
+        NSAnimationContext.runAnimationGroup({ ctx in
+            ctx.duration = 0.10
+            ctx.timingFunction = CAMediaTimingFunction(name: .easeIn)
+            panel.animator().alphaValue = 0
+        }, completionHandler: { [weak self] in
+            Task { @MainActor in
+                guard let self, !self.isPanelShown else { return }
+                self.panel.orderOut(nil)
+                NotificationCenter.default.post(name: .molunarShowCalendar, object: nil)
+                NotificationCenter.default.post(name: .molunarResetToToday, object: nil)
+            }
+        })
+    }
+
+    private func installGlobalClickMonitor() {
+        removeGlobalClickMonitor()
+        globalClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in
+            Task { @MainActor in
+                self?.hidePanel()
+            }
+        }
+    }
+
+    private func removeGlobalClickMonitor() {
+        if let monitor = globalClickMonitor {
+            NSEvent.removeMonitor(monitor)
+            globalClickMonitor = nil
         }
     }
 
     private func showContextMenu() {
+        if isPanelShown {
+            hidePanel()
+        }
         let menu = NSMenu()
         menu.addItem(withTitle: "偏好设置…", action: #selector(menuOpenSettings), keyEquivalent: ",")
         menu.addItem(NSMenuItem.separator())
@@ -160,7 +247,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     @objc private func menuOpenSettings() {
-        openSettingsWindow()
+        showPanel(openSettings: true)
     }
 
     @objc private func menuQuit() {
@@ -168,31 +255,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     func openSettingsWindow() {
-        if let window = settingsWindow {
-            window.makeKeyAndOrderFront(nil)
-            NSApp.activate(ignoringOtherApps: true)
-            return
-        }
-
-        let hosting = NSHostingController(
-            rootView: SettingsView(
-                settings: settings,
-                holidayUpdater: holidayUpdater,
-                appUpdater: appUpdater
-            )
-        )
-        let window = NSWindow(contentViewController: hosting)
-        window.title = "MOLunar 偏好设置"
-        window.styleMask = [.titled, .closable]
-        window.center()
-        window.isReleasedWhenClosed = false
-        window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
-        settingsWindow = window
+        showPanel(openSettings: true)
     }
 
-    func popoverDidClose(_ notification: Notification) {
-        NotificationCenter.default.post(name: .molunarResetToToday, object: nil)
+    func windowDidResignKey(_ notification: Notification) {
+        // 如果点击的是系统日历/其他应用且面板仍显示，自动收起
+        if isPanelShown && !NSApp.isActive {
+            hidePanel()
+        }
     }
 
     @objc private func handleDayDidChange() {
@@ -201,9 +271,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     private func scheduleDayRefresh() {
-        dayChangeTimer = Timer.scheduledTimer(withTimeInterval: 60, repeats: true) { [weak self] _ in
+        dayChangeTimer?.invalidate()
+        let now = Date()
+        let cal = CalendarEngine.gregorianCalendar()
+        let seconds = cal.component(.second, from: now)
+        let delay = max(1.0, TimeInterval(60 - seconds) + 0.5)
+        dayChangeTimer = Timer.scheduledTimer(withTimeInterval: delay, repeats: false) { [weak self] _ in
             Task { @MainActor in
                 self?.updateStatusButtonTitle()
+                self?.scheduleDayRefresh()
             }
         }
     }

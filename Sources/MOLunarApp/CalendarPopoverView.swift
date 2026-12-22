@@ -7,7 +7,7 @@ struct CalendarPopoverView: View {
     @ObservedObject var eventManager: EventKitManager
     @ObservedObject var holidayUpdater: HolidayUpdater
     @ObservedObject var appUpdater: AppUpdater
-    let onOpenSettings: () -> Void
+    let onDismiss: () -> Void
     let onQuit: () -> Void
 
     @State private var displayYear: Int
@@ -16,6 +16,7 @@ struct CalendarPopoverView: View {
     @State private var cachedGrid: MonthGrid
     @State private var showMonthYearPicker: Bool = false
     @State private var isPickingYear: Bool = false
+    @State private var isShowingSettings: Bool = false
     @State private var pickerYear: Int
     @State private var yearPageStart: Int
     @State private var isHeaderHovered: Bool = false
@@ -30,14 +31,14 @@ struct CalendarPopoverView: View {
         eventManager: EventKitManager,
         holidayUpdater: HolidayUpdater,
         appUpdater: AppUpdater,
-        onOpenSettings: @escaping () -> Void,
+        onDismiss: @escaping () -> Void,
         onQuit: @escaping () -> Void
     ) {
         self.settings = settings
         self.eventManager = eventManager
         self.holidayUpdater = holidayUpdater
         self.appUpdater = appUpdater
-        self.onOpenSettings = onOpenSettings
+        self.onDismiss = onDismiss
         self.onQuit = onQuit
 
         let cal = CalendarEngine.gregorianCalendar()
@@ -84,33 +85,57 @@ struct CalendarPopoverView: View {
             VisualEffectView(material: .popover, blendingMode: .behindWindow)
                 .ignoresSafeArea()
 
-            VStack(spacing: 10) {
-                headerView
-
-                if showMonthYearPicker {
-                    monthYearPickerView
-                } else {
-                    weekdayRow
-                    calendarGrid
+            if isShowingSettings {
+                VStack(spacing: 4) {
+                    settingsHeaderView
+                        .padding(.horizontal, 14)
+                        .padding(.top, 12)
+                        .padding(.bottom, 2)
+                    SettingsView(
+                        settings: settings,
+                        holidayUpdater: holidayUpdater,
+                        appUpdater: appUpdater,
+                        embedded: true
+                    )
                 }
+                .padding(.bottom, 6)
+                .transition(.opacity.combined(with: .move(edge: .trailing)))
+            } else {
+                VStack(spacing: 10) {
+                    headerView
 
-                DayDetailCard(
-                    day: selectedDayItem,
-                    accentColor: accentColor,
-                    events: eventManager.events(on: selectedDayItem.id),
-                    showEventsSection: settings.showSystemEvents,
-                    isEventsAuthorized: eventManager.isAuthorized,
-                    onOpenSystemCalendar: { openSystemCalendar(on: selectedDayItem.date) },
-                    onRequestEventsAccess: {
-                        Task {
-                            await eventManager.requestAccessIfNeeded()
-                            eventManager.loadEvents(forMonth: displayYear, month: displayMonth)
-                        }
+                    if showMonthYearPicker {
+                        monthYearPickerView
+                    } else {
+                        weekdayRow
+                        calendarGrid
                     }
-                )
+
+                    DayDetailCard(
+                        day: selectedDayItem,
+                        accentColor: accentColor,
+                        events: eventManager.events(on: selectedDayItem.id),
+                        showEventsSection: settings.showSystemEvents,
+                        isEventsAuthorized: eventManager.isAuthorized,
+                        onOpenSystemCalendar: { openSystemCalendar(on: selectedDayItem.date) },
+                        onRequestEventsAccess: {
+                            Task {
+                                await eventManager.requestAccessIfNeeded()
+                                eventManager.loadEvents(forMonth: displayYear, month: displayMonth)
+                            }
+                        }
+                    )
+                }
+                .padding(14)
+                .transition(.opacity.combined(with: .move(edge: .leading)))
             }
-            .padding(14)
         }
+        .overlay(
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.75)
+                .allowsHitTesting(false)
+        )
+        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .frame(width: 344)
         .onAppear {
             goToToday()
@@ -127,6 +152,53 @@ struct CalendarPopoverView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: .molunarResetToToday)) { _ in
             goToToday()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .molunarOpenSettings)) { _ in
+            withAnimation(.easeInOut(duration: 0.18)) {
+                isShowingSettings = true
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .molunarShowCalendar)) { _ in
+            withAnimation(.easeInOut(duration: 0.18)) {
+                isShowingSettings = false
+            }
+        }
+    }
+
+    private var settingsHeaderView: some View {
+        HStack(spacing: 8) {
+            Button {
+                withAnimation(.easeInOut(duration: 0.18)) {
+                    isShowingSettings = false
+                }
+            } label: {
+                HStack(spacing: 3) {
+                    Image(systemName: "chevron.left")
+                        .font(.system(size: 11, weight: .semibold))
+                    Text("日历")
+                        .font(.system(size: 12.5, weight: .medium))
+                }
+                .foregroundStyle(Color.primary.opacity(0.82))
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .fill(Color.primary.opacity(0.06))
+                )
+            }
+            .buttonStyle(.plain)
+            .help("返回日历 (Esc)")
+
+            Spacer()
+
+            Text("偏好设置")
+                .font(.system(size: 13.5, weight: .semibold))
+                .foregroundStyle(.primary)
+
+            Spacer()
+
+            Color.clear
+                .frame(width: 52, height: 1)
         }
     }
 
@@ -218,7 +290,11 @@ struct CalendarPopoverView: View {
                     }
                     Divider()
                 }
-                Button("偏好设置…", action: onOpenSettings)
+                Button("偏好设置…") {
+                    withAnimation(.easeInOut(duration: 0.18)) {
+                        isShowingSettings = true
+                    }
+                }
                 Button("打开系统日历") {
                     openSystemCalendar(on: selectedDayItem.date)
                 }
@@ -532,11 +608,24 @@ struct CalendarPopoverView: View {
     private func installKeyMonitor() {
         removeKeyMonitor()
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            if showMonthYearPicker && event.keyCode == 53 { // Esc steps back out of picker
-                if isPickingYear {
-                    isPickingYear = false
+            if isShowingSettings {
+                if event.keyCode == 53 { // Esc returns to calendar
+                    withAnimation(.easeInOut(duration: 0.18)) {
+                        isShowingSettings = false
+                    }
+                    return nil
+                }
+                return event
+            }
+            if event.keyCode == 53 { // Esc steps back out of picker, or closes panel
+                if showMonthYearPicker {
+                    if isPickingYear {
+                        isPickingYear = false
+                    } else {
+                        showMonthYearPicker = false
+                    }
                 } else {
-                    showMonthYearPicker = false
+                    onDismiss()
                 }
                 return nil
             }
