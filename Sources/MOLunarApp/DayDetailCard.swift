@@ -15,9 +15,9 @@ struct DayDetailCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .center, spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .center, spacing: 6) {
+                HStack(alignment: .bottom, spacing: 6) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text("\(day.month)月\(day.day)日")
                             .font(.system(size: 15, weight: .semibold, design: .rounded))
@@ -25,13 +25,29 @@ struct DayDetailCard: View {
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(Color.primary.opacity(0.74))
                     }
+                    .fixedSize(horizontal: true, vertical: false)
 
-                    Text(day.lunar.fullDescription)
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(Color.primary.opacity(0.76))
+                    if !day.tags.isEmpty {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 5) {
+                                ForEach(day.tags, id: \.self) { tag in
+                                    Text(tag)
+                                        .font(.system(size: 9.5, weight: .medium))
+                                        .foregroundStyle(tagForeground(for: tag))
+                                        .padding(.horizontal, 6)
+                                        .padding(.vertical, 1.5)
+                                        .background(
+                                            Capsule(style: .continuous)
+                                                .fill(tagBackground(for: tag))
+                                        )
+                                }
+                            }
+                        }
+                        .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
 
-                Spacer()
+                Spacer(minLength: 4)
 
                 Text(relativeText)
                     .font(.system(size: 10.5, weight: .medium))
@@ -42,13 +58,19 @@ struct DayDetailCard: View {
                         Capsule(style: .continuous)
                             .fill(day.isToday ? accentColor.opacity(0.14) : Color.primary.opacity(0.06))
                     )
+                    .fixedSize(horizontal: true, vertical: false)
             }
+            .frame(height: 20)
 
-            // 干支与标签行
+            Text(day.lunar.fullDescription)
+                .font(.system(size: 11.5))
+                .foregroundStyle(Color.primary.opacity(0.82))
+
+            // 干支行
             HStack(spacing: 5) {
                 Text("\(day.lunar.ganzhiYear)\(day.lunar.zodiac)年 · \(day.lunar.ganzhiMonth)月 · \(day.lunar.ganzhiDay)日")
                     .font(.system(size: 10.5))
-                    .foregroundStyle(Color.primary.opacity(0.60))
+                    .foregroundStyle(Color.primary.opacity(0.68))
 
                 Spacer(minLength: 4)
 
@@ -59,24 +81,6 @@ struct DayDetailCard: View {
                 }
                 .buttonStyle(.plain)
                 .help("在系统日历中打开")
-            }
-
-            if !day.tags.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 5) {
-                        ForEach(day.tags, id: \.self) { tag in
-                            Text(tag)
-                                .font(.system(size: 10, weight: .medium))
-                                .foregroundStyle(tagForeground(for: tag))
-                                .padding(.horizontal, 7)
-                                .padding(.vertical, 2.5)
-                                .background(
-                                    Capsule(style: .continuous)
-                                        .fill(tagBackground(for: tag))
-                                )
-                        }
-                    }
-                }
             }
 
             if showEventsSection {

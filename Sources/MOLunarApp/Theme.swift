@@ -25,8 +25,8 @@ enum ThemePalette {
     static let workBadgeBackground = Color(red: 0.86, green: 0.46, blue: 0.15).opacity(0.20)
     static let workBadgeForeground = Color(red: 0.68, green: 0.31, blue: 0.06)
 
-    /// 节气强调色（柔和蓝绿）
-    static let solarTermColor = Color(red: 0.16, green: 0.54, blue: 0.64)
+    /// 节气强调色（沉稳靛青，提升毛玻璃背景下的可读性）
+    static let solarTermColor = Color(red: 0.10, green: 0.36, blue: 0.58)
 
     /// 节日强调色（低饱和朱砂）
     static let festivalColor = Color(red: 0.78, green: 0.27, blue: 0.25)

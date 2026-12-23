@@ -22,19 +22,23 @@ struct DayCellView: View {
         ZStack(alignment: .topTrailing) {
             VStack(spacing: 1) {
                 Text("\(day.day)")
-                    .font(.system(size: 14, weight: day.isToday || isSelected ? .semibold : .medium, design: .rounded))
+                    .font(.system(
+                        size: 14,
+                        weight: day.isToday || isSelected ? .semibold : (day.isCurrentMonth ? .medium : .regular),
+                        design: .rounded
+                    ))
                     .monospacedDigit()
                     .foregroundStyle(dayTextColor)
 
                 if !subtitle.text.isEmpty {
                     Text(subtitle.text)
-                        .font(.system(size: 9.5, weight: subtitleWeight))
+                        .font(.system(size: 10, weight: subtitleWeight))
                         .lineLimit(1)
                         .minimumScaleFactor(0.75)
                         .foregroundStyle(subtitleColor)
                 } else {
                     Text(" ")
-                        .font(.system(size: 9.5))
+                        .font(.system(size: 10))
                 }
 
                 // Event dots
@@ -66,7 +70,7 @@ struct DayCellView: View {
                     .offset(x: -2, y: 2)
             }
         }
-        .opacity(day.isCurrentMonth ? 1.0 : 0.42)
+        .opacity(day.isCurrentMonth ? 1.0 : 0.68)
         .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
         .onHover { hovering in
             withAnimation(.easeOut(duration: 0.14)) {
@@ -140,7 +144,7 @@ struct DayCellView: View {
         case .lunarMonth:
             return accentColor
         case .lunar:
-            return Color.primary.opacity(0.68)
+            return Color.primary.opacity(0.78)
         case .none:
             return .clear
         }

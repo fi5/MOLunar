@@ -90,7 +90,10 @@ final class EventKitManager: ObservableObject {
 
             // Populate each day the event spans within the grid window
             var cursor = max(cal.startOfDay(for: event.startDate), cal.startOfDay(for: rangeStart))
-            let lastDay = cal.startOfDay(for: event.isAllDay ? event.endDate.addingTimeInterval(-1) : event.endDate)
+            let startDate: Date = event.startDate
+            let endDate: Date = event.endDate
+            let effectiveEnd = endDate > startDate ? endDate.addingTimeInterval(-1) : startDate
+            let lastDay = cal.startOfDay(for: effectiveEnd)
             let cappedEnd = min(lastDay, rangeEnd)
 
             while cursor <= cappedEnd {

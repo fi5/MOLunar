@@ -25,6 +25,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var hostingController: NSHostingController<CalendarPopoverView>!
     private var globalClickMonitor: Any?
     private var dayChangeTimer: Timer?
+    private var dayChangeObserver: NSObjectProtocol?
+    private var wakeObserver: NSObjectProtocol?
     private var isPanelShown = false
 
     private let panelRightMargin: CGFloat = 10
@@ -55,12 +57,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             await appUpdater.autoCheckIfNeeded(enabled: settings.autoCheckAppUpdates)
         }
 
-        NotificationCenter.default.addObserver(
-            self,
-            selector: #selector(handleDayDidChange),
-            name: .NSCalendarDayChanged,
-            object: nil
-        )
+        dayChangeObserver = NotificationCenter.default.addObserver(
+            forName: .NSCalendarDayChanged,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.handleDayDidChange()
+            }
+        }
+
+        wakeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didWakeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                self?.handleDayDidChange()
+            }
+        }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        dayChangeTimer?.invalidate()
+        dayChangeTimer = nil
+        removeGlobalClickMonitor()
+        if let dayChangeObserver {
+            NotificationCenter.default.removeObserver(dayChangeObserver)
+            self.dayChangeObserver = nil
+        }
+        if let wakeObserver {
+            NSWorkspace.shared.notificationCenter.removeObserver(wakeObserver)
+            self.wakeObserver = nil
+        }
     }
 
     private func setupStatusItem() {
@@ -186,6 +215,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         panel.setFrame(NSRect(x: originX, y: originY, width: panelWidth, height: panelHeight), display: true)
         panel.alphaValue = 0
         panel.makeKeyAndOrderFront(nil)
+        panel.makeFirstResponder(nil)
         NSApp.activate(ignoringOtherApps: true)
 
         NSAnimationContext.runAnimationGroup { ctx in
@@ -265,8 +295,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
     }
 
-    @objc private func handleDayDidChange() {
+    private func handleDayDidChange() {
         updateStatusButtonTitle()
+        scheduleDayRefresh()
         NotificationCenter.default.post(name: .molunarResetToToday, object: nil)
     }
 
@@ -282,5 +313,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 self?.scheduleDayRefresh()
             }
         }
+        dayChangeTimer?.tolerance = 2.0
     }
 }

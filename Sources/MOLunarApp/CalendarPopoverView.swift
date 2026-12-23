@@ -85,6 +85,10 @@ struct CalendarPopoverView: View {
             VisualEffectView(material: .popover, blendingMode: .behindWindow)
                 .ignoresSafeArea()
 
+            Color(nsColor: .windowBackgroundColor)
+                .opacity(0.28)
+                .ignoresSafeArea()
+
             if isShowingSettings {
                 VStack(spacing: 4) {
                     settingsHeaderView
@@ -137,6 +141,7 @@ struct CalendarPopoverView: View {
         )
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .frame(width: 344)
+        .focusEffectDisabled()
         .onAppear {
             goToToday()
             installKeyMonitor()
@@ -589,6 +594,7 @@ struct CalendarPopoverView: View {
         if let y = comps.year, let m = comps.month, let d = comps.day {
             let source = """
             set targetDate to current date
+            set day of targetDate to 1
             set year of targetDate to \(y)
             set month of targetDate to \(m)
             set day of targetDate to \(d)
@@ -608,6 +614,9 @@ struct CalendarPopoverView: View {
     private func installKeyMonitor() {
         removeKeyMonitor()
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard event.modifierFlags.intersection([.command, .control, .option]).isEmpty else {
+                return event
+            }
             if isShowingSettings {
                 if event.keyCode == 53 { // Esc returns to calendar
                     withAnimation(.easeInOut(duration: 0.18)) {
