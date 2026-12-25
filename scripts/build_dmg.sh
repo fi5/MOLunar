@@ -5,9 +5,14 @@ ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 APP_NAME="MOLunar"
 APP_VERSION="${APP_VERSION:-1.0.2}"
 BUILD_DIR="$ROOT_DIR/build"
+DMG_SUFFIX=""
+if [[ "${OFFLINE_BUILD:-0}" == "1" ]]; then
+  BUILD_DIR="$ROOT_DIR/build/offline"
+  DMG_SUFFIX="-offline"
+fi
 APP_BUNDLE="$BUILD_DIR/$APP_NAME.app"
 DMG_STAGING="$BUILD_DIR/dmg-staging"
-DMG_PATH="$BUILD_DIR/${APP_NAME}-v${APP_VERSION}.dmg"
+DMG_PATH="$BUILD_DIR/${APP_NAME}-v${APP_VERSION}${DMG_SUFFIX}.dmg"
 
 if [[ ! -d "$APP_BUNDLE" ]]; then
   echo "App bundle not found, running build_app.sh first..."

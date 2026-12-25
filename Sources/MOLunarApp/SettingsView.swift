@@ -118,90 +118,92 @@ struct SettingsView: View {
                 Toggle("显示系统日历日程（EventKit）", isOn: $settings.showSystemEvents)
             }
 
-            Section("节假日在线更新") {
-                Toggle("年底（11–12月）自动更新下一年", isOn: $settings.autoUpdateHolidays)
+            if !BuildFlavor.isOffline {
+                Section("节假日在线更新") {
+                    Toggle("年底（11–12月）自动更新下一年", isOn: $settings.autoUpdateHolidays)
 
-                HStack {
-                    Text("已加载：\(holidayUpdater.loadedYearsText)")
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Text("上次：\(holidayUpdater.lastUpdatedDisplayText)")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.tertiary)
-                }
-
-                HStack(spacing: 6) {
-                    Picker("年份", selection: $selectedManualYear) {
-                        ForEach(selectableYears, id: \.self) { year in
-                            Text("\(String(format: "%d", year))年").tag(year)
-                        }
-                    }
-                    .labelsHidden()
-                    .frame(width: embedded ? 76 : 92)
-
-                    Button("更新该年") {
-                        Task { await holidayUpdater.manualUpdate(years: [selectedManualYear]) }
-                    }
-                    .controlSize(embedded ? .small : .regular)
-                    .disabled(holidayUpdater.isUpdating)
-
-                    Spacer(minLength: 4)
-
-                    Button("更新今明两年") {
-                        Task { await holidayUpdater.manualUpdate() }
-                    }
-                    .controlSize(embedded ? .small : .regular)
-                    .disabled(holidayUpdater.isUpdating)
-                }
-
-                if holidayUpdater.isUpdating || !holidayUpdater.statusMessage.isEmpty {
-                    HStack(spacing: 6) {
-                        if holidayUpdater.isUpdating {
-                            ProgressView()
-                                .controlSize(.small)
-                        }
-                        Text(holidayUpdater.statusMessage)
-                            .font(.system(size: 11))
+                    HStack {
+                        Text("已加载：\(holidayUpdater.loadedYearsText)")
+                            .font(.system(size: 11.5))
                             .foregroundStyle(.secondary)
-                            .lineLimit(2)
-                    }
-                }
-            }
-
-            Section("软件更新") {
-                Toggle("自动检查新版本（GitHub）", isOn: $settings.autoCheckAppUpdates)
-
-                HStack(spacing: 8) {
-                    Text("当前版本：v\(appUpdater.currentVersion)")
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(.secondary)
-
-                    Spacer()
-
-                    if appUpdater.hasUpdate {
-                        Button("前往下载") {
-                            appUpdater.openReleasePage()
-                        }
-                        .controlSize(.small)
-                    }
-
-                    Button("检查更新") {
-                        Task { await appUpdater.checkForUpdates(silent: false) }
-                    }
-                    .disabled(appUpdater.isChecking)
-                }
-
-                if appUpdater.isChecking || !appUpdater.statusMessage.isEmpty {
-                    HStack(spacing: 6) {
-                        if appUpdater.isChecking {
-                            ProgressView()
-                                .controlSize(.small)
-                        }
-                        Text(appUpdater.statusMessage)
+                        Spacer()
+                        Text("上次：\(holidayUpdater.lastUpdatedDisplayText)")
                             .font(.system(size: 11))
-                            .foregroundStyle(appUpdater.hasUpdate ? ThemePalette.accent(for: settings.accentTheme) : .secondary)
-                            .lineLimit(2)
+                            .foregroundStyle(.tertiary)
+                    }
+
+                    HStack(spacing: 6) {
+                        Picker("年份", selection: $selectedManualYear) {
+                            ForEach(selectableYears, id: \.self) { year in
+                                Text("\(String(format: "%d", year))年").tag(year)
+                            }
+                        }
+                        .labelsHidden()
+                        .frame(width: embedded ? 76 : 92)
+
+                        Button("更新该年") {
+                            Task { await holidayUpdater.manualUpdate(years: [selectedManualYear]) }
+                        }
+                        .controlSize(embedded ? .small : .regular)
+                        .disabled(holidayUpdater.isUpdating)
+
+                        Spacer(minLength: 4)
+
+                        Button("更新今明两年") {
+                            Task { await holidayUpdater.manualUpdate() }
+                        }
+                        .controlSize(embedded ? .small : .regular)
+                        .disabled(holidayUpdater.isUpdating)
+                    }
+
+                    if holidayUpdater.isUpdating || !holidayUpdater.statusMessage.isEmpty {
+                        HStack(spacing: 6) {
+                            if holidayUpdater.isUpdating {
+                                ProgressView()
+                                    .controlSize(.small)
+                            }
+                            Text(holidayUpdater.statusMessage)
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
+                                .lineLimit(2)
+                        }
+                    }
+                }
+
+                Section("软件更新") {
+                    Toggle("自动检查新版本（GitHub）", isOn: $settings.autoCheckAppUpdates)
+
+                    HStack(spacing: 8) {
+                        Text("当前版本：v\(appUpdater.currentVersion)")
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(.secondary)
+
+                        Spacer()
+
+                        if appUpdater.hasUpdate {
+                            Button("前往下载") {
+                                appUpdater.openReleasePage()
+                            }
+                            .controlSize(.small)
+                        }
+
+                        Button("检查更新") {
+                            Task { await appUpdater.checkForUpdates(silent: false) }
+                        }
+                        .disabled(appUpdater.isChecking)
+                    }
+
+                    if appUpdater.isChecking || !appUpdater.statusMessage.isEmpty {
+                        HStack(spacing: 6) {
+                            if appUpdater.isChecking {
+                                ProgressView()
+                                    .controlSize(.small)
+                            }
+                            Text(appUpdater.statusMessage)
+                                .font(.system(size: 11))
+                                .foregroundStyle(appUpdater.hasUpdate ? ThemePalette.accent(for: settings.accentTheme) : .secondary)
+                                .lineLimit(2)
+                        }
                     }
                 }
             }

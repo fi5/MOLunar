@@ -5,6 +5,15 @@ ROOT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 APP_NAME="MOLunar"
 APP_VERSION="${APP_VERSION:-1.0.2}"
 BUILD_DIR="$ROOT_DIR/build"
+SWIFT_EXTRA=()
+SCRATCH_ARGS=()
+if [[ "${OFFLINE_BUILD:-0}" == "1" ]]; then
+  # 离线版（如吾爱破解发布）：定义 OFFLINE_BUILD，产物输出到 build/offline，不影响默认开源版
+  SWIFT_EXTRA=(-Xswiftc -DOFFLINE_BUILD)
+  SCRATCH_ARGS=(--scratch-path "$ROOT_DIR/.build-offline")
+  BUILD_DIR="$ROOT_DIR/build/offline"
+  mkdir -p "$BUILD_DIR"
+fi
 APP_BUNDLE="$BUILD_DIR/$APP_NAME.app"
 CONTENTS_DIR="$APP_BUNDLE/Contents"
 MACOS_DIR="$CONTENTS_DIR/MacOS"
@@ -14,11 +23,11 @@ echo "==> Building release binary (SwiftPM, v$APP_VERSION)..."
 cd "$ROOT_DIR"
 if [[ "${BUILD_UNIVERSAL:-0}" == "1" ]]; then
   echo "==> Building Universal Binary (arm64 + x86_64)..."
-  swift build -c release --arch arm64 --arch x86_64
-  BIN_PATH="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/$APP_NAME"
+  swift build -c release --arch arm64 --arch x86_64 ${SCRATCH_ARGS[@]+"${SCRATCH_ARGS[@]}"} ${SWIFT_EXTRA[@]+"${SWIFT_EXTRA[@]}"}
+  BIN_PATH="$(swift build -c release --arch arm64 --arch x86_64 ${SCRATCH_ARGS[@]+"${SCRATCH_ARGS[@]}"} ${SWIFT_EXTRA[@]+"${SWIFT_EXTRA[@]}"} --show-bin-path)/$APP_NAME"
 else
-  swift build -c release
-  BIN_PATH="$(swift build -c release --show-bin-path)/$APP_NAME"
+  swift build -c release ${SCRATCH_ARGS[@]+"${SCRATCH_ARGS[@]}"} ${SWIFT_EXTRA[@]+"${SWIFT_EXTRA[@]}"}
+  BIN_PATH="$(swift build -c release ${SCRATCH_ARGS[@]+"${SCRATCH_ARGS[@]}"} ${SWIFT_EXTRA[@]+"${SWIFT_EXTRA[@]}"} --show-bin-path)/$APP_NAME"
 fi
 
 if [[ ! -f "$BIN_PATH" ]]; then

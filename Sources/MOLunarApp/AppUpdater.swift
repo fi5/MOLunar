@@ -25,8 +25,14 @@ final class AppUpdater: ObservableObject {
     @Published var statusMessage: String = ""
 
     private let defaults = UserDefaults.standard
+    #if OFFLINE_BUILD
+    // 离线版不包含任何外部网址
+    private let latestReleaseAPI = URL(string: "about:blank")!
+    private let repoReleasesPage = URL(string: "about:blank")!
+    #else
     private let latestReleaseAPI = URL(string: "https://api.github.com/repos/fi5/MOLunar/releases/latest")!
     private let repoReleasesPage = URL(string: "https://github.com/fi5/MOLunar/releases")!
+    #endif
 
     private enum Keys {
         static let lastCheckAt = "appUpdateLastCheckAt"
@@ -38,7 +44,7 @@ final class AppUpdater: ObservableObject {
 
     /// 静默自动检查（24 小时内最多一次）
     func autoCheckIfNeeded(enabled: Bool, now: Date = Date()) async {
-        guard enabled else { return }
+        guard enabled, !BuildFlavor.isOffline else { return }
         if let last = defaults.object(forKey: Keys.lastCheckAt) as? Date,
            now.timeIntervalSince(last) < 24 * 3600 {
             return
@@ -48,7 +54,7 @@ final class AppUpdater: ObservableObject {
 
     /// 检查最新版本（silent=true 时无更新或失败不提示文案）
     func checkForUpdates(silent: Bool = false) async {
-        guard !isChecking else { return }
+        guard !BuildFlavor.isOffline, !isChecking else { return }
         isChecking = true
         if !silent {
             statusMessage = "正在检查新版本…"
@@ -96,6 +102,7 @@ final class AppUpdater: ObservableObject {
     }
 
     func openReleasePage() {
+        guard !BuildFlavor.isOffline else { return }
         NSWorkspace.shared.open(releaseURL ?? repoReleasesPage)
     }
 }

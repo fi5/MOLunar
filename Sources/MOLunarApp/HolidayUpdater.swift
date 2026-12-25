@@ -34,7 +34,7 @@ final class HolidayUpdater: ObservableObject {
 
     /// 年底（11–12 月）自动检查并更新下一年的节假日；若下一年已成功缓存则跳过
     func autoUpdateNextYearIfNeeded(enabled: Bool, now: Date = Date()) async {
-        guard enabled else { return }
+        guard enabled, !BuildFlavor.isOffline else { return }
 
         let cal = CalendarEngine.gregorianCalendar()
         let comps = cal.dateComponents([.year, .month], from: now)
@@ -77,7 +77,7 @@ final class HolidayUpdater: ObservableObject {
     }
 
     private func fetchAndApply(years: [Int], silent: Bool) async -> Bool {
-        guard !isUpdating else { return false }
+        guard !BuildFlavor.isOffline, !isUpdating else { return false }
         isUpdating = true
         if !silent {
             statusMessage = "正在更新 \(years.map(String.init).joined(separator: "、")) 年…"
